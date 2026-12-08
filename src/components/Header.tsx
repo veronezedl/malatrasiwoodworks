@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { Menu, User, ShoppingCart } from "lucide-react";
 import {
   Sheet,
@@ -59,6 +59,14 @@ export function Header() {
   const accountTo = !session ? "/login" : role === "admin" ? "/admin" : "/conta";
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [loginDialogOpen, setLoginDialogOpen] = React.useState(false);
+  const { pathname } = useLocation();
+
+  // O popup de login fica no Header, que não desmonta ao trocar de página:
+  // links dentro dele ("Esqueceu sua senha?", "Criar conta") levam para
+  // outra tela, então o popup precisa fechar junto.
+  React.useEffect(() => {
+    setLoginDialogOpen(false);
+  }, [pathname]);
   const [authMode, setAuthMode] = React.useState<"login" | "registro">("login");
   const pendingRedirectRef = React.useRef(false);
 
@@ -222,8 +230,10 @@ export function Header() {
       </div>
 
       <Dialog open={loginDialogOpen} onOpenChange={setLoginDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
+        <DialogContent
+          className={authMode === "login" ? undefined : "max-w-2xl bg-bg-muted sm:max-h-[92vh]"}
+        >
+          <DialogHeader className="pr-8">
             <DialogTitle>
               {authMode === "login" ? "Entrar" : "Crie sua conta"}
             </DialogTitle>

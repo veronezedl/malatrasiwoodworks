@@ -1,7 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import type { User } from "@supabase/supabase-js";
 import type { DbCustomer } from "@/types/database";
-import type { CustomerRow } from "@/lib/customerForm";
+import type { CustomerRow, PrefillCustomer } from "@/lib/customerForm";
 
 export async function listCustomers(): Promise<DbCustomer[]> {
   const { data, error } = await supabase
@@ -150,4 +150,22 @@ async function ensureCustomerProfileNow(
   });
   if (error) throw error;
   return fetchMyCustomer(user.id);
+}
+
+// Pedido anterior feito sem conta com o mesmo e-mail + CPF/CNPJ (ver
+// customer-prefill). Best-effort: qualquer falha vira "não encontrado".
+export async function fetchCustomerPrefill(
+  email: string,
+  cpfCnpj: string,
+  excludeId?: string | null,
+): Promise<PrefillCustomer | null> {
+  try {
+    const { data, error } = await supabase.functions.invoke("customer-prefill", {
+      body: { email, cpfCnpj, excludeId: excludeId ?? undefined },
+    });
+    if (error || !data?.found) return null;
+    return data.customer as PrefillCustomer;
+  } catch {
+    return null;
+  }
 }

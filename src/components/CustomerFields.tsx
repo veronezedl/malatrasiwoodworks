@@ -94,74 +94,101 @@ export function ContactFields({
   onBlur,
   showEmail = true,
   emailDisabled = false,
-}: FieldsProps & { showEmail?: boolean; emailDisabled?: boolean }) {
+  cpfHint = "Com o CPF trazemos os dados de um pedido anterior.",
+}: FieldsProps & { showEmail?: boolean; emailDisabled?: boolean; cpfHint?: React.ReactNode }) {
   const id = (key: Key) => `${idPrefix}-${key}`;
-  return (
-    <>
-      <Field id={id("fullName")} label="Nome completo" required error={errors.fullName}>
-        <Input
-          id={id("fullName")}
-          autoComplete="name"
-          value={values.fullName}
-          onChange={(e) => onChange({ fullName: e.target.value })}
-          onBlur={() => onBlur?.("fullName")}
-          aria-invalid={!!errors.fullName}
-          aria-required="true"
-        />
-      </Field>
-      {showEmail && (
-        <Field id={id("email")} label="Email" required error={errors.email} className="sm:col-span-3">
-          <Input
-            id={id("email")}
-            type="email"
-            autoComplete="email"
-            inputMode="email"
-            value={values.email}
-            disabled={emailDisabled}
-            onChange={(e) => onChange({ email: e.target.value.trim() })}
-            onBlur={() => onBlur?.("email")}
-            aria-invalid={!!errors.email}
-            aria-required="true"
-          />
-        </Field>
-      )}
-      <Field
-        id={id("phone")}
-        label="Telefone (WhatsApp)"
-        required
-        error={errors.phone}
-        className="sm:col-span-3"
-      >
-        <Input
-          id={id("phone")}
-          type="tel"
-          inputMode="tel"
-          autoComplete="tel-national"
-          placeholder="(11) 99999-9999"
-          value={values.phone}
-          onChange={(e) => onChange({ phone: formatPhone(e.target.value) })}
-          onBlur={() => onBlur?.("phone")}
-          aria-invalid={!!errors.phone}
-          aria-required="true"
-        />
-      </Field>
-      <Field
+  const email = showEmail && (
+    <Field id={id("email")} label="Email" required error={errors.email} className="sm:col-span-3">
+      <Input
+        id={id("email")}
+        type="email"
+        autoComplete="email"
+        inputMode="email"
+        value={values.email}
+        disabled={emailDisabled}
+        onChange={(e) => onChange({ email: e.target.value.trim() })}
+        onBlur={() => onBlur?.("email")}
+        aria-invalid={!!errors.email}
+        aria-required="true"
+      />
+    </Field>
+  );
+  const cpf = (
+    <Field
+      id={id("cpfCnpj")}
+      label="CPF / CNPJ"
+      required
+      error={errors.cpfCnpj}
+      hint={cpfHint}
+      className="sm:col-span-3"
+    >
+      <Input
         id={id("cpfCnpj")}
-        label="CPF / CNPJ (opcional)"
-        error={errors.cpfCnpj}
-        hint="Agiliza o pagamento e a nota fiscal."
-        className="sm:col-span-3"
-      >
-        <Input
-          id={id("cpfCnpj")}
-          inputMode="numeric"
-          placeholder="000.000.000-00"
-          value={values.cpfCnpj}
-          onChange={(e) => onChange({ cpfCnpj: formatCpfCnpj(e.target.value) })}
-          onBlur={() => onBlur?.("cpfCnpj")}
-          aria-invalid={!!errors.cpfCnpj}
-        />
-      </Field>
+        inputMode="numeric"
+        placeholder="000.000.000-00"
+        value={values.cpfCnpj}
+        onChange={(e) => onChange({ cpfCnpj: formatCpfCnpj(e.target.value) })}
+        onBlur={() => onBlur?.("cpfCnpj")}
+        aria-invalid={!!errors.cpfCnpj}
+        aria-required="true"
+      />
+    </Field>
+  );
+  const phone = (
+    <Field
+      id={id("phone")}
+      label="Telefone (WhatsApp)"
+      required
+      error={errors.phone}
+      className="sm:col-span-3"
+    >
+      <Input
+        id={id("phone")}
+        type="tel"
+        inputMode="tel"
+        autoComplete="tel-national"
+        placeholder="(11) 99999-9999"
+        value={values.phone}
+        onChange={(e) => onChange({ phone: formatPhone(e.target.value) })}
+        onBlur={() => onBlur?.("phone")}
+        aria-invalid={!!errors.phone}
+        aria-required="true"
+      />
+    </Field>
+  );
+  const name = (
+    <Field
+      id={id("fullName")}
+      label="Nome completo"
+      required
+      error={errors.fullName}
+      className={showEmail ? "sm:col-span-3" : undefined}
+    >
+      <Input
+        id={id("fullName")}
+        autoComplete="name"
+        value={values.fullName}
+        onChange={(e) => onChange({ fullName: e.target.value })}
+        onBlur={() => onBlur?.("fullName")}
+        aria-invalid={!!errors.fullName}
+        aria-required="true"
+      />
+    </Field>
+  );
+  // E-mail + CPF vêm primeiro: são a chave para achar um pedido anterior
+  // e completar o resto sozinho.
+  return showEmail ? (
+    <>
+      {email}
+      {cpf}
+      {name}
+      {phone}
+    </>
+  ) : (
+    <>
+      {cpf}
+      {phone}
+      {name}
     </>
   );
 }

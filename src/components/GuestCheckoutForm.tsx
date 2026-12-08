@@ -7,11 +7,13 @@ import {
   loadSavedCustomer,
   saveCustomerLocally,
   toCustomerRow,
+  prefillPatch,
   validateCustomerForm,
   type CustomerFormErrors,
   type CustomerFormValues,
 } from "@/lib/customerForm";
 import { AddressFields, ContactFields, FormSection } from "@/components/CustomerFields";
+import { useCustomerPrefill } from "@/hooks/use-customer-prefill";
 import { Button } from "@/components/ui/button";
 
 // Mapeia cada campo do formulário para a coluna real de customers, usado
@@ -110,6 +112,29 @@ export function GuestCheckoutForm({
     });
   }
 
+  // Com e-mail + CPF válidos, completa o que falta com os dados de um
+  // pedido anterior feito sem conta (só preenche campos vazios).
+  const formRef = React.useRef(form);
+  formRef.current = form;
+  const [prefilled, setPrefilled] = React.useState(false);
+  const { searching: searchingPrefill } = useCustomerPrefill({
+    email: form.email,
+    cpfCnpj: form.cpfCnpj,
+    excludeId: () => draftIdRef.current,
+    onFound: (found) => {
+      const patch = prefillPatch(formRef.current, found);
+      if (Object.keys(patch).length === 0) return;
+      handleChange(patch);
+      setPrefilled(true);
+      autosave(patch);
+    },
+  });
+  const cpfHint = searchingPrefill
+    ? "Procurando um pedido anterior..."
+    : prefilled
+      ? "Trouxemos os dados do seu pedido anterior. Confira abaixo."
+      : undefined;
+
   function handleBlur(key: keyof CustomerFormValues) {
     const value = form[key];
     if (!value.trim()) return;
@@ -193,6 +218,7 @@ export function GuestCheckoutForm({
           errors={errors}
           onChange={handleChange}
           onBlur={handleBlur}
+          cpfHint={cpfHint}
         />
       </FormSection>
 

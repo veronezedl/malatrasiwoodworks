@@ -147,6 +147,7 @@ export function CuentaPerfil() {
             errors={errors}
             onChange={handleChange}
             emailDisabled
+            cpfHint="Usado no pagamento e na nota fiscal."
           />
         </FormSection>
 

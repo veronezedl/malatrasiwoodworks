@@ -1,4 +1,5 @@
-import { isValidCpfCnpj, isValidPhone } from "@/lib/masks";
+import { formatCep } from "@/lib/cep";
+import { formatPhone, isValidCpfCnpj, isValidPhone, onlyDigits } from "@/lib/masks";
 
 // Campos de contato e endereço compartilhados pelo checkout sem cadastro,
 // pelo cadastro e pelo perfil do cliente.
@@ -34,16 +35,19 @@ export const emptyCustomerForm: CustomerFormValues = {
 
 export function validateCustomerForm(
   values: CustomerFormValues,
-  { requireEmail = true }: { requireEmail?: boolean } = {},
+  { requireEmail = true, requireCpf = true }: { requireEmail?: boolean; requireCpf?: boolean } = {},
 ): CustomerFormErrors {
   const errors: CustomerFormErrors = {};
-  if (!values.fullName.trim()) errors.fullName = "Informe seu nome completo.";
   if (requireEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim()))
     errors.email = "Email inválido.";
+  if (!values.cpfCnpj.trim()) {
+    if (requireCpf) errors.cpfCnpj = "Informe o CPF ou CNPJ.";
+  } else if (!isValidCpfCnpj(values.cpfCnpj)) {
+    errors.cpfCnpj = "CPF ou CNPJ inválido.";
+  }
+  if (!values.fullName.trim()) errors.fullName = "Informe seu nome completo.";
   if (!values.phone.trim()) errors.phone = "Informe um telefone de contato.";
   else if (!isValidPhone(values.phone)) errors.phone = "Telefone incompleto. Use DDD + número.";
-  if (values.cpfCnpj.trim() && !isValidCpfCnpj(values.cpfCnpj))
-    errors.cpfCnpj = "CPF ou CNPJ inválido.";
   if (values.postalCode.replace(/\D/g, "").length !== 8) errors.postalCode = "Informe o CEP.";
   if (!values.addressLine1.trim()) errors.addressLine1 = "Informe seu endereço.";
   if (!values.number.trim()) errors.number = "Informe o número.";
@@ -134,4 +138,49 @@ export function initialCustomerForm(overrides: Partial<CustomerFormValues> = {})
     if (typeof value === "string") merged[key] = value;
   }
   return merged;
+}
+
+// Dados de um pedido anterior sem conta (ver customer-prefill).
+export interface PrefillCustomer {
+  full_name: string | null;
+  phone: string | null;
+  postal_code: string | null;
+  address_line1: string | null;
+  address_number: string | null;
+  address_line2: string | null;
+  neighborhood: string | null;
+  city: string | null;
+  region: string | null;
+}
+
+// Só preenche o que ainda está vazio no formulário — nunca apaga o que o
+// cliente já digitou.
+export function prefillPatch(
+  values: CustomerFormValues,
+  found: PrefillCustomer,
+): Partial<CustomerFormValues> {
+  const map: [keyof CustomerFormValues, string | null][] = [
+    ["fullName", found.full_name],
+    ["phone", found.phone ? formatPhone(found.phone) : null],
+  ];
+  // O endereço anterior só vale se o cliente ainda não digitou outro CEP
+  // (ex.: o CEP do carrinho é de outro endereço de entrega).
+  const formCep = onlyDigits(values.postalCode);
+  const foundCep = onlyDigits(found.postal_code ?? "");
+  if (foundCep && (!formCep || formCep === foundCep)) {
+    map.push(
+      ["postalCode", formatCep(foundCep)],
+      ["addressLine1", found.address_line1],
+      ["number", found.address_number],
+      ["addressLine2", found.address_line2],
+      ["neighborhood", found.neighborhood],
+      ["city", found.city],
+      ["region", found.region],
+    );
+  }
+  const patch: Partial<CustomerFormValues> = {};
+  for (const [key, value] of map) {
+    if (value && !values[key].trim()) patch[key] = value;
+  }
+  return patch;
 }

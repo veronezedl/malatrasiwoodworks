@@ -62,6 +62,7 @@ export function LoginForm({ onSuccess, idPrefix = "login", onCreateAccount }: Lo
             <Label htmlFor={`${idPrefix}-password`}>Senha</Label>
             <Link
               to="/recuperar-senha"
+              state={{ email }}
               className="text-xs font-medium text-accent hover:underline"
             >
               Esqueceu sua senha?

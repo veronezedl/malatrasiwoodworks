@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { KeyRound, MailCheck } from "lucide-react";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { useSeo } from "@/hooks/use-seo";
@@ -12,7 +12,11 @@ export function RecuperarPassword() {
     "Recuperar senha · Malatrasi WoodWorks",
     "Solicite um link para redefinir sua senha da Malatrasi WoodWorks.",
   );
-  const [email, setEmail] = React.useState("");
+  // Vindo do "Esqueceu sua senha?" do login, já traz o e-mail digitado lá.
+  const location = useLocation();
+  const [email, setEmail] = React.useState(
+    () => (location.state as { email?: string } | null)?.email ?? "",
+  );
   const [error, setError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
   const [sent, setSent] = React.useState(false);

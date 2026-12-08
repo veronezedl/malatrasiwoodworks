@@ -8,6 +8,7 @@ import {
   loadSavedCustomer,
   saveCustomerLocally,
   toCustomerRow,
+  prefillPatch,
   validateCustomerForm,
   type CustomerFormErrors,
   type CustomerFormValues,
@@ -15,6 +16,7 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { AddressFields, ContactFields, Field, FormSection } from "@/components/CustomerFields";
+import { useCustomerPrefill } from "@/hooks/use-customer-prefill";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -71,6 +73,27 @@ export function RegistroForm({
       return next;
     });
   }
+
+  // Com e-mail + CPF válidos, completa o que falta com os dados de um
+  // pedido anterior feito sem conta (só preenche campos vazios).
+  const formRef = React.useRef(form);
+  formRef.current = form;
+  const [prefilled, setPrefilled] = React.useState(false);
+  const { searching: searchingPrefill } = useCustomerPrefill({
+    email: form.email,
+    cpfCnpj: form.cpfCnpj,
+    onFound: (found) => {
+      const patch = prefillPatch(formRef.current, found);
+      if (Object.keys(patch).length === 0) return;
+      handleChange(patch);
+      setPrefilled(true);
+    },
+  });
+  const cpfHint = searchingPrefill
+    ? "Procurando um pedido anterior..."
+    : prefilled
+      ? "Trouxemos os dados do seu pedido anterior. Confira abaixo."
+      : undefined;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -262,6 +285,7 @@ export function RegistroForm({
           errors={errors}
           onChange={handleChange}
           showEmail={false}
+          cpfHint={cpfHint}
         />
       </FormSection>
 

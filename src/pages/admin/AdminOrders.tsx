@@ -49,6 +49,18 @@ export function AdminOrders() {
   }, [load]);
 
   async function handleStatusChange(orderId: string, status: string) {
+    // O código de rastreio é informado na tela do pedido; aqui só avisa se
+    // ele ainda não foi preenchido antes de mandar o e-mail de "Enviado".
+    const order = orders.find((o) => o.id === orderId);
+    if (
+      status === "shipped" &&
+      !order?.tracking_code &&
+      !window.confirm(
+        "Este pedido está sem código de rastreio (preencha na tela do pedido). Marcar como Enviado e avisar o cliente mesmo assim?",
+      )
+    ) {
+      return;
+    }
     setUpdatingId(orderId);
     try {
       await updateOrderStatus(orderId, status as OrderWithCustomer["status"]);

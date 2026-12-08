@@ -7,8 +7,10 @@ import {
   getOrderStatusHistory,
   updateAdminNotes,
   updateOrderStatus,
+  updateOrderTracking,
   updatePaymentStatus,
 } from "@/lib/api/orders";
+import { trackingLink } from "@/lib/tracking";
 import {
   ORDER_STATUS_LABELS,
   ORDER_STATUS_OPTIONS,
@@ -24,6 +26,7 @@ import {
 import { useSeo } from "@/hooks/use-seo";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -48,6 +51,8 @@ export function AdminOrderDetail() {
   const [items, setItems] = React.useState<DbOrderItem[]>([]);
   const [history, setHistory] = React.useState<DbOrderStatusEvent[]>([]);
   const [notes, setNotes] = React.useState("");
+  const [trackingCode, setTrackingCode] = React.useState("");
+  const [trackingUrl, setTrackingUrl] = React.useState("");
   const [loading, setLoading] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
 
@@ -63,6 +68,8 @@ export function AdminOrderDetail() {
     setItems(itemsData);
     setHistory(historyData);
     setNotes(orderData?.admin_notes ?? "");
+    setTrackingCode(orderData?.tracking_code ?? "");
+    setTrackingUrl(orderData?.tracking_url ?? "");
     setLoading(false);
   }, [id]);
 
@@ -70,10 +77,29 @@ export function AdminOrderDetail() {
     load();
   }, [load]);
 
+  const trackingDirty =
+    !!order &&
+    (trackingCode.trim().toUpperCase() !== (order.tracking_code ?? "") ||
+      trackingUrl.trim() !== (order.tracking_url ?? ""));
+
   async function handleStatusChange(status: OrderStatus) {
     if (!order) return;
+    // O e-mail de "Enviado" leva o código de rastreio: salva antes de avisar
+    // o cliente e confere se não foi esquecido.
+    if (
+      status === "shipped" &&
+      !trackingCode.trim() &&
+      !window.confirm(
+        "Este pedido está sem código de rastreio. Marcar como Enviado e avisar o cliente mesmo assim?",
+      )
+    ) {
+      return;
+    }
     setSaving(true);
     try {
+      if (status === "shipped" && trackingDirty) {
+        await updateOrderTracking(order.id, trackingCode, trackingUrl);
+      }
       await updateOrderStatus(order.id, status);
       setOrder({ ...order, status });
       showToast(
@@ -97,6 +123,25 @@ export function AdminOrderDetail() {
       showToast("Status de pagamento atualizado");
     } catch (err) {
       showToast("Não foi possível atualizar", err instanceof Error ? err.message : undefined);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSaveTracking() {
+    if (!order) return;
+    setSaving(true);
+    try {
+      await updateOrderTracking(order.id, trackingCode, trackingUrl);
+      showToast(
+        "Rastreio salvo",
+        order.status === "shipped"
+          ? "O cliente já vê o código na página do pedido."
+          : "Ele vai no e-mail quando você marcar o pedido como Enviado.",
+      );
+      load();
+    } catch (err) {
+      showToast("Erro ao salvar", err instanceof Error ? err.message : undefined);
     } finally {
       setSaving(false);
     }
@@ -302,6 +347,54 @@ export function AdminOrderDetail() {
           </div>
 
           <div className="rounded-brand border border-black/10 bg-white p-5">
+            <h2 className="font-heading text-sm font-semibold text-primary">Rastreio da entrega</h2>
+            <div className="mt-3 space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="tracking-code">Código de rastreio</Label>
+                <Input
+                  id="tracking-code"
+                  placeholder="Ex: AB123456789BR"
+                  value={trackingCode}
+                  onChange={(e) => setTrackingCode(e.target.value.toUpperCase())}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="tracking-url">Link de rastreio (opcional)</Label>
+                <Input
+                  id="tracking-url"
+                  type="url"
+                  placeholder="https://..."
+                  value={trackingUrl}
+                  onChange={(e) => setTrackingUrl(e.target.value)}
+                />
+                <p className="text-xs text-text-muted">
+                  Para os Correios não precisa: o link é montado pelo código. Use para outra
+                  transportadora.
+                </p>
+              </div>
+              {trackingLink(trackingCode, trackingUrl) && (
+                <a
+                  href={trackingLink(trackingCode, trackingUrl)!}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block text-xs font-medium text-accent hover:underline"
+                >
+                  Testar link de rastreio
+                </a>
+              )}
+              <Button
+                size="sm"
+                variant="outline"
+                className="w-full"
+                onClick={handleSaveTracking}
+                disabled={saving || !trackingDirty}
+              >
+                Salvar rastreio
+              </Button>
+            </div>
+          </div>
+
+          <div className="rounded-brand border border-black/10 bg-white p-5">
             <Label htmlFor="status-select">Mudar status</Label>
             <Select
               id="status-select"
@@ -317,7 +410,8 @@ export function AdminOrderDetail() {
               ))}
             </Select>
             <p className="mt-2 text-xs text-text-muted">
-              Ao mudar o status, o cliente é notificado automaticamente por email.
+              Ao mudar o status, o cliente é notificado automaticamente por email. Em
+              "Enviado", o e-mail leva o código de rastreio acima.
             </p>
           </div>
 

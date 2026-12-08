@@ -14,6 +14,7 @@ import { OrderStatusBadge } from "@/components/admin/OrderStatusBadge";
 import { PaymentStatusBadge } from "@/components/admin/PaymentStatusBadge";
 import { OrderTracker } from "@/components/customer/OrderTracker";
 import { Button } from "@/components/ui/button";
+import { trackingLink } from "@/lib/tracking";
 
 const currency = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -77,6 +78,29 @@ export function CuentaPedidoDetail() {
         <div className="min-w-[420px]">
           <OrderTracker status={order.status} />
         </div>
+        {(order.tracking_code || trackingLink(order.tracking_code, order.tracking_url)) && (
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-brand bg-bg-muted px-4 py-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
+                Código de rastreio
+              </p>
+              <p className="font-heading text-lg font-bold tracking-wider text-primary">
+                {order.tracking_code ?? "—"}
+              </p>
+            </div>
+            {trackingLink(order.tracking_code, order.tracking_url) && (
+              <Button asChild variant="accent" size="sm">
+                <a
+                  href={trackingLink(order.tracking_code, order.tracking_url)!}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Rastrear entrega
+                </a>
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">

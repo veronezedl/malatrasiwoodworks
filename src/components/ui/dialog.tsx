@@ -32,7 +32,7 @@ function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Content
         className={cn(
-          "fixed left-1/2 top-1/2 z-50 flex max-h-[70vh] w-[calc(100%-3rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col gap-3 overflow-y-auto rounded-brand border border-black/10 bg-white p-4 shadow-lg data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out sm:max-h-[85vh] sm:w-[calc(100%-2rem)] sm:gap-4 sm:p-6",
+          "fixed left-1/2 top-1/2 z-50 flex max-h-[88dvh] w-[calc(100%-1.5rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col gap-3 overflow-y-auto rounded-brand border border-black/10 bg-white p-4 shadow-lg data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out sm:max-h-[85vh] sm:w-[calc(100%-2rem)] sm:gap-4 sm:p-6",
           className,
         )}
         {...props}
@@ -40,7 +40,7 @@ function DialogContent({
         {children}
         <DialogPrimitive.Close className="absolute right-4 top-4 rounded-full p-1 text-text-muted transition-colors hover:bg-bg-muted">
           <X className="size-5" />
-          <span className="sr-only">Cerrar</span>
+          <span className="sr-only">Fechar</span>
         </DialogPrimitive.Close>
       </DialogPrimitive.Content>
     </DialogPortal>

@@ -1,6 +1,7 @@
 import * as React from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { ensureCustomerProfile } from "@/lib/api/customers";
 
 interface AuthContextValue {
   session: Session | null;
@@ -38,6 +39,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const userId = session?.user.id ?? null;
+  const userRef = React.useRef(session?.user ?? null);
+  userRef.current = session?.user ?? null;
 
   // Depende só do user id, não do objeto `session` inteiro: o Supabase
   // dispara onAuthStateChange (com uma `session` nova, mesmo usuário) toda
@@ -57,8 +60,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .select("role")
       .eq("id", userId)
       .maybeSingle()
-      .then(({ data }) => {
-        setRole((data?.role as "customer" | "admin") ?? "customer");
+      .then(async ({ data }) => {
+        const nextRole = (data?.role as "customer" | "admin") ?? "customer";
+        // Cliente que acabou de ativar a conta pelo link do e-mail: cria
+        // (ou vincula, se já comprou sem conta) a ficha de cliente com os
+        // dados que digitou no cadastro, antes de liberar as telas da conta.
+        const user = userRef.current;
+        if (nextRole === "customer" && user) {
+          await ensureCustomerProfile(user).catch(() => null);
+        }
+        setRole(nextRole);
         setRoleLoading(false);
       });
   }, [userId]);

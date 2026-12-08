@@ -40,6 +40,21 @@ export interface ProposalEmailParams {
   // Sobrescreve a frase padrão de forma de pagamento (ex.: pedidos pagos via
   // Mercado Pago não precisam mostrar a chave Pix/CNPJ, já foram pagos).
   paymentInfo?: string;
+  // Botão opcional abaixo do resumo (ex.: "Acompanhar pedido").
+  ctaUrl?: string | null;
+  ctaLabel?: string;
+}
+
+// Botão "à prova de e-mail" (tabela + link), igual no Gmail, Outlook e celular.
+export function renderEmailButton(url: string, label: string): string {
+  return `
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:24px auto 0;">
+      <tr>
+        <td style="background:#b28d3e;border-radius:8px;">
+          <a href="${url}" target="_blank" style="display:inline-block;padding:13px 28px;font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;">${label}</a>
+        </td>
+      </tr>
+    </table>`;
 }
 
 const DEFAULT_PAYMENT_INFO =
@@ -142,6 +157,8 @@ export function renderProposalEmailHtml(params: ProposalEmailParams): string {
                       </p>`
                     : ""
                 }
+
+                ${params.ctaUrl ? renderEmailButton(params.ctaUrl, params.ctaLabel ?? "Acompanhar pedido") : ""}
 
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">
                   <tr>

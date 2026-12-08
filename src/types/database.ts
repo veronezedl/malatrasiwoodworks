@@ -150,6 +150,10 @@ export interface DbOrder {
   mp_preference_id: string | null;
   mp_payment_id: string | null;
   mp_status: string | null;
+  // Chave do link público do pedido (e-mails, volta do Mercado Pago).
+  public_token?: string;
+  tracking_code?: string | null;
+  tracking_url?: string | null;
   created_at: string;
   updated_at: string;
 }

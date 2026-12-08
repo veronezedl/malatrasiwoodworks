@@ -23,7 +23,7 @@ export function Registro() {
         </p>
       </div>
 
-      <div className="mt-8 rounded-brand border border-black/10 bg-white p-6 sm:p-8">
+      <div className="mt-8">
         <RegistroForm />
       </div>
     </section>

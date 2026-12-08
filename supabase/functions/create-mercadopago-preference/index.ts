@@ -14,6 +14,29 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
 
+// Telefone e CPF/CNPJ ficam salvos com máscara ("(11) 99999-9999"); o
+// Mercado Pago espera só dígitos, com DDD separado. O documento já
+// preenchido poupa o cliente de digitá-lo de novo na página de pagamento.
+function payerFor(customer: {
+  full_name: string | null;
+  email: string | null;
+  phone: string | null;
+  cpf_cnpj: string | null;
+}) {
+  const phone = (customer.phone ?? "").replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "");
+  const doc = (customer.cpf_cnpj ?? "").replace(/\D/g, "");
+  return {
+    name: customer.full_name,
+    email: customer.email,
+    ...(phone.length >= 10
+      ? { phone: { area_code: phone.slice(0, 2), number: phone.slice(2) } }
+      : {}),
+    ...(doc.length === 11 || doc.length === 14
+      ? { identification: { type: doc.length === 11 ? "CPF" : "CNPJ", number: doc } }
+      : {}),
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -44,7 +67,7 @@ Deno.serve(async (req) => {
     const { data: order, error: orderError } = await supabase
       .from("orders")
       .select(
-        "*, customer:customers(full_name, email, phone), order_items(product_name, unit_price, quantity)",
+        "*, customer:customers(full_name, email, phone, cpf_cnpj), order_items(product_name, unit_price, quantity)",
       )
       .eq("id", orderId)
       .single();
@@ -69,16 +92,12 @@ Deno.serve(async (req) => {
         unit_price: item.unit_price,
         currency_id: "BRL",
       })),
-      payer: {
-        name: order.customer.full_name,
-        email: order.customer.email,
-        phone: { number: order.customer.phone },
-      },
+      payer: payerFor(order.customer),
       external_reference: order.id,
       back_urls: {
-        success: `${siteUrl}/pedido-confirmado?status=approved`,
-        failure: `${siteUrl}/pedido-confirmado?status=failure`,
-        pending: `${siteUrl}/pedido-confirmado?status=pending`,
+        success: `${siteUrl}/pedido-confirmado?status=approved&order=${order.id}&t=${order.public_token}`,
+        failure: `${siteUrl}/pedido-confirmado?status=failure&order=${order.id}&t=${order.public_token}`,
+        pending: `${siteUrl}/pedido-confirmado?status=pending&order=${order.id}&t=${order.public_token}`,
       },
       auto_return: "approved",
       notification_url: `${Deno.env.get("SUPABASE_URL")}/functions/v1/mercadopago-webhook`,
@@ -95,14 +114,27 @@ Deno.serve(async (req) => {
       });
     }
 
-    const mpRes = await fetch("https://api.mercadopago.com/checkout/preferences", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(preferenceBody),
-    });
+    const createPreference = (body: Record<string, unknown>) =>
+      fetch("https://api.mercadopago.com/checkout/preferences", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+
+    let mpRes = await createPreference(preferenceBody);
+    // Telefone/CPF são só conveniência: se o Mercado Pago recusar algum
+    // (ex.: documento antigo digitado errado), tenta de novo só com nome e
+    // e-mail em vez de travar o pagamento.
+    if (!mpRes.ok && mpRes.status === 400) {
+      console.error("Preference recusada com telefone/documento, tentando sem:", await mpRes.text());
+      mpRes = await createPreference({
+        ...preferenceBody,
+        payer: { name: order.customer.full_name, email: order.customer.email },
+      });
+    }
 
     if (!mpRes.ok) {
       const errorText = await mpRes.text();

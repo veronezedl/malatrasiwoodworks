@@ -2,38 +2,50 @@ import * as React from "react";
 import { useOutletContext } from "react-router-dom";
 import { Camera, UserCircle } from "lucide-react";
 import { updateMyCustomer, uploadAvatar } from "@/lib/api/customers";
-import { BR_STATES } from "@/data/states";
+import { formatCpfCnpj, formatPhone } from "@/lib/masks";
+import {
+  toCustomerRow,
+  validateCustomerForm,
+  type CustomerFormErrors,
+  type CustomerFormValues,
+} from "@/lib/customerForm";
+import { AddressFields, ContactFields, FormSection } from "@/components/CustomerFields";
 import type { CuentaContext } from "@/components/customer/CuentaLayout";
 import { useSeo } from "@/hooks/use-seo";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
 
 export function CuentaPerfil() {
   useSeo("Meu perfil · Malatrasi WoodWorks", "Gerencie seus dados pessoais e endereço de entrega.");
   const { customer, refreshCustomer } = useOutletContext<CuentaContext>();
   const { showToast } = useToast();
 
-  const [form, setForm] = React.useState({
+  const [form, setForm] = React.useState<CustomerFormValues>(() => ({
     fullName: customer.full_name ?? "",
-    phone: customer.phone ?? "",
-    cpfCnpj: customer.cpf_cnpj ?? "",
+    email: customer.email ?? "",
+    // Cadastros antigos podem ter o telefone/CPF sem máscara.
+    phone: formatPhone(customer.phone ?? ""),
+    cpfCnpj: formatCpfCnpj(customer.cpf_cnpj ?? ""),
     addressLine1: customer.address_line1 ?? "",
     addressLine2: customer.address_line2 ?? "",
-    addressNumber: customer.address_number ?? "",
+    number: customer.address_number ?? "",
     neighborhood: customer.neighborhood ?? "",
     postalCode: customer.postal_code ?? "",
     city: customer.city ?? "",
     region: customer.region ?? "",
-  });
+  }));
+  const [errors, setErrors] = React.useState<CustomerFormErrors>({});
   const [saving, setSaving] = React.useState(false);
   const [uploadingAvatar, setUploadingAvatar] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
-  function update<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
-    setForm((f) => ({ ...f, [key]: value }));
+  function handleChange(patch: Partial<CustomerFormValues>) {
+    setForm((f) => ({ ...f, ...patch }));
+    setErrors((e) => {
+      const next = { ...e };
+      for (const key of Object.keys(patch) as (keyof CustomerFormValues)[]) delete next[key];
+      return next;
+    });
   }
 
   async function handleAvatarChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -59,20 +71,17 @@ export function CuentaPerfil() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const nextErrors = validateCustomerForm(form, { requireEmail: false });
+    setErrors(nextErrors);
+    const firstError = Object.keys(nextErrors)[0];
+    if (firstError) {
+      document.getElementById(`perfil-${firstError}`)?.focus();
+      return;
+    }
     setSaving(true);
     try {
-      await updateMyCustomer(customer.id, {
-        full_name: form.fullName,
-        phone: form.phone,
-        cpf_cnpj: form.cpfCnpj || null,
-        address_line1: form.addressLine1,
-        address_line2: form.addressLine2 || null,
-        address_number: form.addressNumber || null,
-        neighborhood: form.neighborhood || null,
-        postal_code: form.postalCode,
-        city: form.city,
-        region: form.region || null,
-      });
+      const { marketing_opt_in: _optIn, ...fields } = toCustomerRow(form);
+      await updateMyCustomer(customer.id, fields);
       await refreshCustomer();
       showToast("Perfil atualizado com sucesso");
     } catch (err) {
@@ -130,119 +139,20 @@ export function CuentaPerfil() {
         </div>
       </div>
 
-      <form
-        onSubmit={handleSubmit}
-        className="mt-6 rounded-brand border border-black/10 bg-white p-6 sm:p-8"
-      >
-        <h2 className="font-heading text-sm font-semibold uppercase tracking-wide text-text-muted">
-          Dados de contato
-        </h2>
-        <div className="mt-3 grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="fullName">Nome completo</Label>
-            <Input
-              id="fullName"
-              value={form.fullName}
-              onChange={(e) => update("fullName", e.target.value)}
-              required
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="email">Email</Label>
-            <Input id="email" value={customer.email ?? ""} disabled />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="phone">Telefone (WhatsApp)</Label>
-            <Input
-              id="phone"
-              type="tel"
-              value={form.phone}
-              onChange={(e) => update("phone", e.target.value)}
-              required
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="cpfCnpj">CPF / CNPJ (opcional)</Label>
-            <Input
-              id="cpfCnpj"
-              value={form.cpfCnpj}
-              onChange={(e) => update("cpfCnpj", e.target.value)}
-            />
-          </div>
-        </div>
+      <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
+        <FormSection title="Dados de contato">
+          <ContactFields
+            idPrefix="perfil"
+            values={form}
+            errors={errors}
+            onChange={handleChange}
+            emailDisabled
+          />
+        </FormSection>
 
-        <h2 className="mt-6 font-heading text-sm font-semibold uppercase tracking-wide text-text-muted">
-          Endereço de entrega
-        </h2>
-        <div className="mt-3 grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="addressLine1">Endereço</Label>
-            <Input
-              id="addressLine1"
-              placeholder="Rua, número"
-              value={form.addressLine1}
-              onChange={(e) => update("addressLine1", e.target.value)}
-              required
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="addressNumber">Número</Label>
-            <Input
-              id="addressNumber"
-              value={form.addressNumber}
-              onChange={(e) => update("addressNumber", e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="addressLine2">Complemento (opcional)</Label>
-            <Input
-              id="addressLine2"
-              value={form.addressLine2}
-              onChange={(e) => update("addressLine2", e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="postalCode">CEP</Label>
-            <Input
-              id="postalCode"
-              value={form.postalCode}
-              onChange={(e) => update("postalCode", e.target.value)}
-              required
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="neighborhood">Bairro</Label>
-            <Input
-              id="neighborhood"
-              value={form.neighborhood}
-              onChange={(e) => update("neighborhood", e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="city">Cidade</Label>
-            <Input
-              id="city"
-              value={form.city}
-              onChange={(e) => update("city", e.target.value)}
-              required
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="region">Estado</Label>
-            <Select
-              id="region"
-              value={form.region}
-              onChange={(e) => update("region", e.target.value)}
-            >
-              <option value="">Selecione...</option>
-              {BR_STATES.map((s) => (
-                <option key={s.uf} value={s.uf}>
-                  {s.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-        </div>
+        <FormSection title="Endereço de entrega" description="Digite o CEP que completamos o resto.">
+          <AddressFields idPrefix="perfil" values={form} errors={errors} onChange={handleChange} />
+        </FormSection>
 
         <Button
           type="submit"

@@ -68,6 +68,7 @@ function App() {
               <Route path="devolucoes" element={<PoliticaDevoluciones />} />
               <Route path="carrinho" element={<Carrito />} />
               <Route path="pedido-confirmado" element={<PedidoConfirmado />} />
+              <Route path="pedido" element={<PedidoConfirmado />} />
               <Route path="cadastro" element={<Registro />} />
               <Route path="login" element={<Login />} />
               <Route path="recuperar-senha" element={<RecuperarPassword />} />

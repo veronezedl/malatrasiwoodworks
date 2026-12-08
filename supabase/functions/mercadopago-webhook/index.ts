@@ -127,7 +127,7 @@ Deno.serve(async (req) => {
 
     const { data: order } = await supabase
       .from("orders")
-      .select("id, status, payment_status")
+      .select("id, status, payment_status, mp_status")
       .eq("id", orderId)
       .maybeSingle();
     if (!order) {
@@ -154,6 +154,28 @@ Deno.serve(async (req) => {
     }
 
     await supabase.from("orders").update(updates).eq("id", orderId);
+
+    // Pagamento que fica aguardando compensação (boleto) ou em análise
+    // (cartão): avisa o cliente que o pedido foi recebido — uma vez só, no
+    // primeiro aviso do Mercado Pago sobre esse pedido. Pix pendente não
+    // conta: é pago em minutos e o cliente recebe direto o "Confirmado".
+    const awaitingPayment =
+      !order.mp_status &&
+      order.status === "pending" &&
+      (mpStatus === "in_process" ||
+        (mpStatus === "pending" && payment.payment_type_id === "ticket"));
+    if (awaitingPayment) {
+      const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+      fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/notify-order-status`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${serviceRoleKey}`,
+          apikey: serviceRoleKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ orderId, status: "pending", awaitingPayment: true }),
+      }).catch(() => {});
+    }
 
     if (shouldAdvanceStatus) {
       const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;

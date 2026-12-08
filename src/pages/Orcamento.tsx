@@ -2,6 +2,8 @@ import * as React from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Ruler, CheckCircle2 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
+import { formatPhone, isValidPhone } from "@/lib/masks";
+import { loadSavedCustomer } from "@/lib/customerForm";
 import { useSeo } from "@/hooks/use-seo";
 import { fetchMyCustomer } from "@/lib/api/customers";
 import {
@@ -48,9 +50,9 @@ export function Orcamento() {
   const [authMode, setAuthMode] = React.useState<"login" | "registro">("login");
   const [authDialogOpen, setAuthDialogOpen] = React.useState(false);
 
-  const [guestName, setGuestName] = React.useState("");
-  const [guestEmail, setGuestEmail] = React.useState("");
-  const [guestPhone, setGuestPhone] = React.useState("");
+  const [guestName, setGuestName] = React.useState(() => loadSavedCustomer()?.fullName ?? "");
+  const [guestEmail, setGuestEmail] = React.useState(() => loadSavedCustomer()?.email ?? "");
+  const [guestPhone, setGuestPhone] = React.useState(() => loadSavedCustomer()?.phone ?? "");
 
   const [description, setDescription] = React.useState("");
   const [woodType, setWoodType] = React.useState("");
@@ -121,7 +123,7 @@ export function Orcamento() {
     if (isGuest) {
       if (!guestName.trim()) return setFormError("Informe seu nome completo.");
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail)) return setFormError("Informe um email válido.");
-      if (!guestPhone.trim()) return setFormError("Informe um telefone para contato.");
+      if (!isValidPhone(guestPhone)) return setFormError("Informe um telefone com DDD para contato.");
     }
 
     setSubmitting(true);
@@ -221,8 +223,8 @@ export function Orcamento() {
         </div>
 
         <Dialog open={authDialogOpen} onOpenChange={setAuthDialogOpen}>
-          <DialogContent>
-            <DialogHeader>
+          <DialogContent className={authMode === "login" ? undefined : "max-w-2xl bg-bg-muted sm:max-h-[92vh]"}>
+            <DialogHeader className="pr-8">
               <DialogTitle>
                 {authMode === "login" ? "Entrar" : "Crie sua conta"}
               </DialogTitle>
@@ -317,8 +319,11 @@ export function Orcamento() {
                     <Input
                       id="quote-guest-phone"
                       type="tel"
+                      inputMode="tel"
+                      autoComplete="tel-national"
+                      placeholder="(11) 99999-9999"
                       value={guestPhone}
-                      onChange={(e) => setGuestPhone(e.target.value)}
+                      onChange={(e) => setGuestPhone(formatPhone(e.target.value))}
                       required
                     />
                   </div>
@@ -479,8 +484,8 @@ export function Orcamento() {
       </div>
 
       <Dialog open={authDialogOpen} onOpenChange={setAuthDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
+        <DialogContent className={authMode === "login" ? undefined : "max-w-2xl bg-bg-muted sm:max-h-[92vh]"}>
+          <DialogHeader className="pr-8">
             <DialogTitle>
               {authMode === "login" ? "Entrar" : "Crie sua conta"}
             </DialogTitle>

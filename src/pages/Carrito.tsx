@@ -748,8 +748,14 @@ export function Carrito() {
           if (!open) pendingCheckoutRef.current = false;
         }}
       >
-        <DialogContent>
-          <DialogHeader>
+        <DialogContent
+          className={
+            authMode === "login"
+              ? undefined
+              : "max-w-2xl bg-bg-muted sm:max-h-[92vh]"
+          }
+        >
+          <DialogHeader className="pr-8">
             <DialogTitle>
               {authMode === "login"
                 ? "Entre para continuar"
@@ -763,7 +769,7 @@ export function Carrito() {
               ? "Seu carrinho está te esperando. Entre e seguimos com sua compra."
               : authMode === "registro"
                 ? "Só precisamos de alguns dados para criar sua conta e continuar sua compra."
-                : "Só precisamos dos seus dados de contato e entrega — sem criar senha."}
+                : "Só precisamos dos seus dados de contato e entrega — sem criar senha. Na próxima compra, eles já aparecem preenchidos."}
           </p>
           {authMode === "login" ? (
             <LoginForm
@@ -784,6 +790,7 @@ export function Carrito() {
                 setResumeSignal((n) => n + 1);
               }}
               onLoginClick={() => setAuthMode("login")}
+              onContinueAsGuest={() => setAuthMode("guest")}
             />
           ) : (
             <GuestCheckoutForm

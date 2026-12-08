@@ -50,6 +50,15 @@ Deno.serve(async (req) => {
       });
     }
 
+    // Só vincula compras de convidado a quem já provou ser dono do e-mail
+    // (link de ativação ou convite) — senão bastaria criar conta com o
+    // e-mail de outra pessoa para ver os pedidos e o endereço dela.
+    if (!userData.user.email_confirmed_at) {
+      return new Response(JSON.stringify({ claimed: false }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const { data: candidate } = await supabase
       .from("customers")
       .select("id")

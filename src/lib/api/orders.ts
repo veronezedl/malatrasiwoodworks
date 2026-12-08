@@ -186,3 +186,58 @@ export async function updateAdminNotes(
 }
 
 export type { DbOrder };
+
+export interface PublicOrder {
+  id: string;
+  order_number: string;
+  status: DbOrder["status"];
+  payment_status: DbOrder["payment_status"];
+  subtotal: number;
+  shipping_cost: number;
+  total: number;
+  shipping_method_name: string | null;
+  created_at: string;
+  shipping_full_name: string;
+  shipping_address_line1: string;
+  shipping_address_number: string | null;
+  shipping_address_line2: string | null;
+  shipping_neighborhood: string | null;
+  shipping_city: string;
+  shipping_region: string | null;
+  shipping_postal_code: string;
+  tracking_code: string | null;
+  tracking_url: string | null;
+  order_items: { product_name: string; unit_price: number; quantity: number }[];
+  customer_email: string | null;
+  has_account: boolean;
+}
+
+// Pedido mostrado na página pública /pedido (botão dos e-mails e volta do
+// Mercado Pago, ver order-public-status): só abre com a chave secreta do
+// pedido (`token`) ou com o id da preferência que o MP devolve na URL.
+export async function fetchPublicOrder(
+  orderId: string,
+  keys: { token?: string | null; preferenceId?: string | null },
+): Promise<PublicOrder | null> {
+  const { data, error } = await supabase.functions.invoke("order-public-status", {
+    body: { orderId, token: keys.token ?? undefined, preferenceId: keys.preferenceId ?? undefined },
+  });
+  if (error || !data?.order) return null;
+  return data.order as PublicOrder;
+}
+
+// Código/link de rastreio informados pelo admin ao enviar o pedido.
+export async function updateOrderTracking(
+  orderId: string,
+  trackingCode: string,
+  trackingUrl: string,
+): Promise<void> {
+  const { error } = await supabase
+    .from("orders")
+    .update({
+      tracking_code: trackingCode.trim().toUpperCase() || null,
+      tracking_url: trackingUrl.trim() || null,
+    })
+    .eq("id", orderId);
+  if (error) throw error;
+}

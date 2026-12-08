@@ -1,5 +1,7 @@
 import { supabase } from "@/lib/supabase";
+import type { User } from "@supabase/supabase-js";
 import type { DbCustomer } from "@/types/database";
+import type { CustomerRow } from "@/lib/customerForm";
 
 export async function listCustomers(): Promise<DbCustomer[]> {
   const { data, error } = await supabase
@@ -89,4 +91,63 @@ export async function claimGuestCustomer(): Promise<boolean> {
   const { data, error } = await supabase.functions.invoke("claim-guest-customer");
   if (error) return false;
   return Boolean((data as { claimed?: boolean } | null)?.claimed);
+}
+
+// Garante que o usuário logado tem a ficha de cliente (endereço etc.):
+//  1. já existe → devolve;
+//  2. comprou antes sem conta com o mesmo e-mail (já confirmado) → vincula
+//     aquela ficha e os pedidos dela à conta (claim-guest-customer);
+//  3. senão, cria a ficha com os dados digitados no cadastro, que ficam
+//     guardados no usuário (user_metadata.customer_profile) enquanto ele
+//     ainda não ativou a conta pelo e-mail.
+// Em 2, os dados do cadastro (mais recentes) atualizam a ficha vinculada.
+// Uma chamada por usuário de cada vez: o AuthProvider e o formulário de
+// cadastro podem pedir ao mesmo tempo, e duas inserções criariam fichas
+// duplicadas.
+const ensureInFlight = new Map<string, Promise<DbCustomer | null>>();
+
+export function ensureCustomerProfile(
+  user: User,
+  profile?: CustomerRow | null,
+): Promise<DbCustomer | null> {
+  const running = ensureInFlight.get(user.id);
+  if (running) {
+    return running.then((customer) =>
+      customer || !profile ? customer : ensureCustomerProfile(user, profile),
+    );
+  }
+  const promise = ensureCustomerProfileNow(user, profile).finally(() =>
+    ensureInFlight.delete(user.id),
+  );
+  ensureInFlight.set(user.id, promise);
+  return promise;
+}
+
+async function ensureCustomerProfileNow(
+  user: User,
+  profile?: CustomerRow | null,
+): Promise<DbCustomer | null> {
+  const existing = await fetchMyCustomer(user.id);
+  if (existing) return existing;
+
+  const data =
+    profile ?? (user.user_metadata?.customer_profile as CustomerRow | undefined) ?? null;
+
+  const { data: claim } = await supabase.functions.invoke("claim-guest-customer");
+  if (claim?.claimed && claim.customer?.id) {
+    if (data) {
+      const { marketing_opt_in: _optIn, ...fields } = data;
+      await updateMyCustomer(claim.customer.id as string, fields);
+    }
+    return fetchMyCustomer(user.id);
+  }
+
+  if (!data) return null;
+  const { error } = await supabase.from("customers").insert({
+    ...data,
+    auth_user_id: user.id,
+    email: user.email,
+  });
+  if (error) throw error;
+  return fetchMyCustomer(user.id);
 }

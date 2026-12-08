@@ -31,6 +31,7 @@ import {
   SheetClose,
 } from "@/components/ui/sheet";
 import { PageTransition } from "@/components/PageTransition";
+import { AdminNotificationBell, useAdminNotifications } from "@/components/admin/AdminNotifications";
 import logoUrl from "@/assets/logo.png";
 
 const NAV = [
@@ -137,6 +138,8 @@ export function AdminLayout() {
   // sidebar só se esconde via CSS) abria a sua própria com o mesmo nome de
   // canal, e o segundo subscribe() derrubava o app inteiro ao abrir o menu mobile.
   const pendingCount = usePendingOrdersCount();
+  // Central de notificações em tempo real — também uma única inscrição.
+  const notifications = useAdminNotifications();
 
   if (loading) {
     return (
@@ -159,6 +162,8 @@ export function AdminLayout() {
           <img src={logoUrl} alt="Malatrasi WoodWorks" className="size-8 object-contain" />
           <span className="font-heading text-sm font-bold text-primary">Admin</span>
         </div>
+        <div className="flex items-center gap-1">
+        <AdminNotificationBell center={notifications} />
         <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
           <SheetTrigger asChild>
             <button
@@ -189,14 +194,16 @@ export function AdminLayout() {
             </SheetClose>
           </SheetContent>
         </Sheet>
+        </div>
       </header>
 
       <aside className="hidden w-60 shrink-0 flex-col border-r border-black/10 bg-white p-5 sm:sticky sm:top-0 sm:flex sm:h-screen sm:overflow-y-auto">
         <div className="flex items-center gap-2 px-1">
           <img src={logoUrl} alt="Malatrasi WoodWorks" className="size-8 object-contain" />
-          <span className="font-heading text-sm font-bold text-primary">
+          <span className="flex-1 font-heading text-sm font-bold text-primary">
             Admin
           </span>
+          <AdminNotificationBell center={notifications} className="-mr-2" />
         </div>
 
         <AdminNavLinks pendingCount={pendingCount} />

@@ -51,7 +51,7 @@ function SheetContent({
         {children}
         <Dialog.Close className="absolute right-4 top-4 rounded-full p-1 text-text-muted transition-colors hover:bg-bg-muted">
           <X className="size-5" />
-          <span className="sr-only">Cerrar</span>
+          <span className="sr-only">Fechar</span>
         </Dialog.Close>
       </Dialog.Content>
     </SheetPortal>

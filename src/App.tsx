@@ -4,6 +4,7 @@ import { ToastProvider } from "@/hooks/use-toast";
 import { AuthProvider } from "@/hooks/use-auth";
 import { Toaster } from "@/components/Toaster";
 import { ScrollToTop } from "@/components/ScrollToTop";
+import { AuthRedirectNotice } from "@/components/AuthRedirectNotice";
 import { Layout } from "@/components/Layout";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { CuentaLayout } from "@/components/customer/CuentaLayout";
@@ -106,6 +107,7 @@ function App() {
               <Route path="usuarios" element={<AdminUsers />} />
             </Route>
           </Routes>
+          <AuthRedirectNotice />
           <Toaster />
         </CartProvider>
       </ToastProvider>

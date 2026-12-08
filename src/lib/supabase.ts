@@ -1,3 +1,6 @@
+// Precisa vir antes do createClient: lê o retorno dos links de e-mail
+// antes de o Supabase limpar o endereço.
+import "./auth-redirect";
 import { createClient } from "@supabase/supabase-js";
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;

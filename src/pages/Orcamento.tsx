@@ -30,6 +30,7 @@ import {
 import { LoginForm } from "@/components/LoginForm";
 import { RegistroForm } from "@/components/RegistroForm";
 import { QuoteSizeSimulator } from "@/components/QuoteSizeSimulator";
+import { EmailSuggestion } from "@/components/EmailSuggestion";
 
 const currency = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -313,6 +314,7 @@ export function Orcamento() {
                       onChange={(e) => setGuestEmail(e.target.value)}
                       required
                     />
+                    <EmailSuggestion email={guestEmail} onAccept={setGuestEmail} />
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="quote-guest-phone">Telefone / WhatsApp</Label>

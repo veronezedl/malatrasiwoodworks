@@ -6,6 +6,7 @@ import { useSeo } from "@/hooks/use-seo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { EmailSuggestion } from "@/components/EmailSuggestion";
 
 export function RecuperarPassword() {
   useSeo(
@@ -93,6 +94,7 @@ export function RecuperarPassword() {
             onChange={(e) => setEmail(e.target.value)}
             required
           />
+          <EmailSuggestion email={email} onAccept={setEmail} />
         </div>
         <Button type="submit" className="mt-6 w-full" disabled={submitting}>
           {submitting ? "Enviando..." : "Enviar link"}

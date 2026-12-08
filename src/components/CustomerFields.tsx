@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RequiredMark } from "@/components/ui/required-mark";
 import { Select } from "@/components/ui/select";
+import { EmailSuggestion } from "@/components/EmailSuggestion";
 
 type Key = keyof CustomerFormValues;
 
@@ -111,6 +112,9 @@ export function ContactFields({
         aria-invalid={!!errors.email}
         aria-required="true"
       />
+      {!emailDisabled && (
+        <EmailSuggestion email={values.email} onAccept={(email) => onChange({ email })} />
+      )}
     </Field>
   );
   const cpf = (

@@ -19,6 +19,7 @@ import { AddressFields, ContactFields, Field, FormSection } from "@/components/C
 import { useCustomerPrefill } from "@/hooks/use-customer-prefill";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { EmailSuggestion } from "@/components/EmailSuggestion";
 
 interface RegistroFormProps {
   idPrefix?: string;
@@ -253,6 +254,7 @@ export function RegistroForm({
               aria-invalid={!!errors.email}
               aria-required="true"
             />
+            <EmailSuggestion email={form.email} onAccept={(email) => handleChange({ email })} />
           </Field>
           <Field
             id={`${idPrefix}-password`}

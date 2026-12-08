@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { EmailSuggestion } from "@/components/EmailSuggestion";
 
 interface FormState {
   name: string;
@@ -157,6 +158,10 @@ export function ContactSection() {
                   setForm((f) => ({ ...f, email: e.target.value }))
                 }
                 aria-invalid={!!errors.email}
+              />
+              <EmailSuggestion
+                email={form.email}
+                onAccept={(email) => setForm((f) => ({ ...f, email }))}
               />
               {errors.email && (
                 <p className="text-xs text-accent">{errors.email}</p>

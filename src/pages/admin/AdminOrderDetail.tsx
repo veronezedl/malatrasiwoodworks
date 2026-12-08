@@ -5,6 +5,7 @@ import {
   getOrder,
   getOrderItems,
   getOrderStatusHistory,
+  resendOrderEmail,
   updateAdminNotes,
   updateOrderStatus,
   updateOrderTracking,
@@ -144,6 +145,21 @@ export function AdminOrderDetail() {
       showToast("Erro ao salvar", err instanceof Error ? err.message : undefined);
     } finally {
       setSaving(false);
+    }
+  }
+
+  const [resending, setResending] = React.useState(false);
+  const [resendError, setResendError] = React.useState<string | null>(null);
+  async function handleResendEmail() {
+    if (!order) return;
+    setResending(true);
+    setResendError(null);
+    const result = await resendOrderEmail(order.id, order.status);
+    setResending(false);
+    if (result.ok) {
+      showToast("E-mail reenviado", `Enviado para ${order.customer?.email ?? "o cliente"}.`);
+    } else {
+      setResendError(result.error ?? "O e-mail não foi enviado.");
     }
   }
 
@@ -413,6 +429,20 @@ export function AdminOrderDetail() {
               Ao mudar o status, o cliente é notificado automaticamente por email. Em
               "Enviado", o e-mail leva o código de rastreio acima.
             </p>
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-3 w-full"
+              onClick={handleResendEmail}
+              disabled={resending || saving}
+            >
+              {resending ? "Enviando..." : "Reenviar e-mail ao cliente"}
+            </Button>
+            {resendError && (
+              <p className="mt-2 break-words rounded-brand bg-accent/10 px-3 py-2 text-xs text-text">
+                Não foi enviado: {resendError}
+              </p>
+            )}
           </div>
 
           <div className="rounded-brand border border-black/10 bg-white p-5">

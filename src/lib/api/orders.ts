@@ -25,6 +25,21 @@ async function notifyOrderStatus(
   }
 }
 
+// Reenvia ao cliente o e-mail do status atual (botão no painel). Devolve o
+// motivo quando o Resend recusa, para o admin ver o que aconteceu.
+export async function resendOrderEmail(
+  orderId: string,
+  status: OrderStatus,
+): Promise<{ ok: boolean; error?: string }> {
+  const { data, error } = await supabase.functions.invoke("notify-order-status", {
+    body: { orderId, status, isNewOrder: false },
+  });
+  if (error) return { ok: false, error: error.message };
+  const errors = (data as { emailErrors?: string[] } | null)?.emailErrors;
+  if (data?.notifiedEmail) return { ok: true };
+  return { ok: false, error: errors?.join(" · ") || "O e-mail não foi enviado." };
+}
+
 export interface EngravingInput {
   engravingText?: string | null;
   engravingImageUrl?: string | null;

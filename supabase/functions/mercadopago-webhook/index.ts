@@ -15,6 +15,7 @@
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
+import { notifyOrderStatusInBackground } from "../_shared/notifyOrder.ts";
 
 // Valida a assinatura conforme documentado pelo Mercado Pago: o header
 // x-signature vem como "ts=<timestamp>,v1=<hash>"; o hash é um
@@ -165,29 +166,11 @@ Deno.serve(async (req) => {
       (mpStatus === "in_process" ||
         (mpStatus === "pending" && payment.payment_type_id === "ticket"));
     if (awaitingPayment) {
-      const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-      fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/notify-order-status`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${serviceRoleKey}`,
-          apikey: serviceRoleKey,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ orderId, status: "pending", awaitingPayment: true }),
-      }).catch(() => {});
+      notifyOrderStatusInBackground({ orderId, status: "pending", awaitingPayment: true });
     }
 
     if (shouldAdvanceStatus) {
-      const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-      fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/notify-order-status`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${serviceRoleKey}`,
-          apikey: serviceRoleKey,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ orderId, status: "confirmed", isNewOrder: false }),
-      }).catch(() => {});
+      notifyOrderStatusInBackground({ orderId, status: "confirmed", isNewOrder: false });
     }
 
     return new Response(JSON.stringify({ received: true }), {

@@ -10,6 +10,7 @@
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { priceOrder, PricingError, type OrderLineInput } from "../_shared/orderPricing.ts";
+import { notifyOrderStatusInBackground } from "../_shared/notifyOrder.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -108,16 +109,7 @@ Deno.serve(async (req) => {
     if (itemsError) throw itemsError;
 
     // Notificação best-effort — o pedido já ficou salvo mesmo se isso falhar.
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/notify-order-status`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${serviceRoleKey}`,
-        apikey: serviceRoleKey,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ orderId: order.id, status: "pending", isNewOrder: true }),
-    }).catch(() => {});
+    notifyOrderStatusInBackground({ orderId: order.id, status: "pending", isNewOrder: true });
 
     return new Response(JSON.stringify({ order }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },

@@ -22,6 +22,7 @@ import {
   type OrderItemRow,
 } from "../_shared/orderStatusEmail.ts";
 import { publicOrderUrl, trackingLink } from "../_shared/orderLinks.ts";
+import { requireAdmin } from "../_shared/adminAuth.ts";
 
 const currencyFmt = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -33,6 +34,29 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+
+// Envia pelo Resend e devolve o motivo quando ele recusa (chave inválida,
+// domínio não verificado...) — antes o erro era descartado em silêncio.
+async function sendEmail(
+  resendKey: string,
+  payload: Record<string, unknown>,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) return { ok: true };
+    const error = `Resend ${res.status}: ${(await res.text()).slice(0, 300)}`;
+    console.error(`E-mail para ${payload.to} recusado — ${error}`);
+    return { ok: false, error };
+  } catch (err) {
+    const error = `Falha de rede no Resend: ${err instanceof Error ? err.message : String(err)}`;
+    console.error(error);
+    return { ok: false, error };
+  }
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -56,6 +80,19 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
+    // Só o próprio servidor (pedido criado, webhook) ou um admin no painel
+    // podem disparar e-mails — antes qualquer visitante conseguia.
+    const token = req.headers.get("Authorization")?.replace("Bearer ", "") ?? "";
+    if (token !== Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")) {
+      const auth = await requireAdmin(supabase, req);
+      if (!auth.ok) {
+        return new Response(JSON.stringify({ error: auth.message }), {
+          status: auth.status,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    }
+
     const { data: order, error: orderError } = await supabase
       .from("orders")
       .select(
@@ -73,6 +110,7 @@ Deno.serve(async (req) => {
     const statusLabel = STATUS_LABELS[status] ?? status;
 
     let notifiedEmail = false;
+    const emailErrors: string[] = [];
 
     // ─── Email via Resend ───────────────────────────────────────────────
     const resendKey = Deno.env.get("RESEND_API_KEY");
@@ -119,13 +157,7 @@ Deno.serve(async (req) => {
               ? "Já pago via Mercado Pago."
               : "Aguardando a compensação do pagamento no Mercado Pago (boleto compensa em até 3 dias úteis)."
             : undefined;
-        const emailRes = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${resendKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
+        const sent = await sendEmail(resendKey, {
             from: fromEmail,
             to: order.customer.email,
             ...(adminReplyEmail ? { reply_to: adminReplyEmail } : {}),
@@ -158,18 +190,12 @@ Deno.serve(async (req) => {
               ctaUrl: orderUrl,
               ctaLabel: "Acompanhar pedido",
             }),
-          }),
         });
-        notifiedEmail = emailRes.ok;
+        notifiedEmail = sent.ok;
+        if (!sent.ok) emailErrors.push(sent.error);
       }
     } else if (resendKey && fromEmail) {
-      const emailRes = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
+      const sent = await sendEmail(resendKey, {
           from: fromEmail,
           to: order.customer.email,
           ...(adminReplyEmail ? { reply_to: adminReplyEmail } : {}),
@@ -184,9 +210,9 @@ Deno.serve(async (req) => {
               ? `https://search.google.com/local/writereview?placeid=${placeId}`
               : null,
           }),
-        }),
       });
-      notifiedEmail = emailRes.ok;
+      notifiedEmail = sent.ok;
+      if (!sent.ok) emailErrors.push(sent.error);
     }
 
     // ─── Aviso ao admin de pedido novo (só na criação, não a cada mudança
@@ -198,13 +224,7 @@ Deno.serve(async (req) => {
         const itemsList = items
           .map((item) => `${item.quantity} × ${item.product_name}`)
           .join("<br />");
-        await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${resendKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
+        const sentAdmin = await sendEmail(resendKey, {
             from: fromEmail,
             to: adminEmail,
             subject: `Novo pedido ${order.order_number} · ${currencyFmt.format(order.total)}`,
@@ -217,21 +237,32 @@ Deno.serve(async (req) => {
                 <p style="font-size:14px;color:#6b5f4f">Pagamento: ${order.payment_method}</p>
               </div>
             `,
-          }),
         });
+        if (!sentAdmin.ok) emailErrors.push(`admin: ${sentAdmin.error}`);
       }
     }
 
     // Marca a notificação no último evento deste status.
-    await supabase
+    const { data: lastEvent } = await supabase
       .from("order_status_events")
-      .update({ notified_email: notifiedEmail })
+      .select("id")
       .eq("order_id", orderId)
       .eq("status", status)
       .order("created_at", { ascending: false })
-      .limit(1);
+      .limit(1)
+      .maybeSingle();
+    if (lastEvent) {
+      await supabase
+        .from("order_status_events")
+        .update({ notified_email: notifiedEmail })
+        .eq("id", lastEvent.id);
+    }
 
-    return new Response(JSON.stringify({ notifiedEmail }), {
+    if (!resendKey || !fromEmail) {
+      emailErrors.push("RESEND_API_KEY ou RESEND_FROM_EMAIL não configurados.");
+    }
+
+    return new Response(JSON.stringify({ notifiedEmail, ...(emailErrors.length ? { emailErrors } : {}) }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (err) {

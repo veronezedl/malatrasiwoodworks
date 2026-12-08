@@ -12,6 +12,7 @@ import {
   updatePaymentStatus,
 } from "@/lib/api/orders";
 import { trackingLink } from "@/lib/tracking";
+import { canPayOnline } from "@/lib/orderPayment";
 import {
   ORDER_STATUS_LABELS,
   ORDER_STATUS_OPTIONS,
@@ -145,6 +146,19 @@ export function AdminOrderDetail() {
       showToast("Erro ao salvar", err instanceof Error ? err.message : undefined);
     } finally {
       setSaving(false);
+    }
+  }
+
+  // Link público do pedido (mesmo do e-mail): abre a página com "Pagar
+  // agora" — para mandar ao cliente que não concluiu o pagamento.
+  async function handleCopyPaymentLink() {
+    if (!order?.public_token) return;
+    const url = `${window.location.origin}/pedido?order=${order.id}&t=${order.public_token}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast("Link copiado", "Envie ao cliente para ele concluir o pagamento.");
+    } catch {
+      window.prompt("Copie o link de pagamento:", url);
     }
   }
 
@@ -438,6 +452,16 @@ export function AdminOrderDetail() {
             >
               {resending ? "Enviando..." : "Reenviar e-mail ao cliente"}
             </Button>
+            {canPayOnline(order) && order.public_token && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="mt-2 w-full"
+                onClick={handleCopyPaymentLink}
+              >
+                Copiar link de pagamento para o cliente
+              </Button>
+            )}
             {resendError && (
               <p className="mt-2 break-words rounded-brand bg-accent/10 px-3 py-2 text-xs text-text">
                 Não foi enviado: {resendError}

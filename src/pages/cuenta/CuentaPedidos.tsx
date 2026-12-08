@@ -4,6 +4,7 @@ import { listOrders } from "@/lib/api/orders";
 import type { OrderWithCustomer } from "@/types/database";
 import { useSeo } from "@/hooks/use-seo";
 import { OrderStatusBadge } from "@/components/admin/OrderStatusBadge";
+import { canPayOnline } from "@/lib/orderPayment";
 
 const currency = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -56,7 +57,13 @@ export function CuentaPedidos() {
                 <span className="font-semibold text-primary">
                   {currency.format(order.total)}
                 </span>
-                <OrderStatusBadge status={order.status} />
+                {canPayOnline(order) ? (
+                  <span className="rounded-full bg-accent px-2.5 py-1 text-xs font-semibold text-primary">
+                    Pagar agora
+                  </span>
+                ) : (
+                  <OrderStatusBadge status={order.status} />
+                )}
               </div>
             </Link>
           ))}

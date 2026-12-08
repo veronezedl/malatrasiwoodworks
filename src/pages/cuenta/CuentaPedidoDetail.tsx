@@ -1,7 +1,14 @@
 import * as React from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, LifeBuoy } from "lucide-react";
-import { getOrder, getOrderItems, getOrderStatusHistory } from "@/lib/api/orders";
+import { ArrowLeft, CreditCard, LifeBuoy } from "lucide-react";
+import {
+  createMercadoPagoPreference,
+  getOrder,
+  getOrderItems,
+  getOrderStatusHistory,
+} from "@/lib/api/orders";
+import { canPayOnline, paymentInProgress } from "@/lib/orderPayment";
+import { useToast } from "@/hooks/use-toast";
 import {
   ORDER_STATUS_LABELS,
   PAYMENT_METHOD_LABELS,
@@ -34,6 +41,20 @@ export function CuentaPedidoDetail() {
   );
 
   const [order, setOrder] = React.useState<OrderWithCustomer | null>(null);
+  const { showToast } = useToast();
+  const [paying, setPaying] = React.useState(false);
+
+  async function handlePay() {
+    if (!order) return;
+    setPaying(true);
+    try {
+      const { initPoint } = await createMercadoPagoPreference(order.id);
+      window.location.href = initPoint;
+    } catch (err) {
+      showToast("Não foi possível abrir o pagamento", err instanceof Error ? err.message : undefined);
+      setPaying(false);
+    }
+  }
   const [items, setItems] = React.useState<DbOrderItem[]>([]);
   const [history, setHistory] = React.useState<DbOrderStatusEvent[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -73,6 +94,30 @@ export function CuentaPedidoDetail() {
         </h1>
         <OrderStatusBadge status={order.status} />
       </div>
+
+      {canPayOnline(order) && (
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-brand border border-accent/40 bg-accent/10 px-5 py-4">
+          <div>
+            <p className="font-semibold text-primary">Este pedido ainda não foi pago</p>
+            <p className="text-sm text-text-muted">
+              {order.payment_status === "failed" || order.mp_status === "rejected"
+                ? "O pagamento anterior foi recusado. Tente de novo pelo Mercado Pago (Pix, cartão ou boleto)."
+                : "Conclua o pagamento pelo Mercado Pago (Pix, cartão ou boleto) para começarmos a produção."}
+            </p>
+          </div>
+          <Button variant="accent" onClick={handlePay} disabled={paying}>
+            <CreditCard className="size-4" />
+            {paying ? "Abrindo pagamento..." : "Pagar agora"}
+          </Button>
+        </div>
+      )}
+      {paymentInProgress(order) && (
+        <div className="mt-6 rounded-brand bg-bg-muted px-5 py-4 text-sm text-text-muted">
+          <span className="font-semibold text-primary">Pagamento em processamento.</span>{" "}
+          O Mercado Pago ainda está confirmando (boleto compensa em até 3 dias úteis). Avisamos
+          por e-mail assim que for aprovado.
+        </div>
+      )}
 
       <div className="mt-6 overflow-x-auto rounded-brand border border-black/10 bg-white p-5">
         <div className="min-w-[420px]">

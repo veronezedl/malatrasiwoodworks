@@ -123,12 +123,31 @@ export function ensureCustomerProfile(
   return promise;
 }
 
+// Uma vez por login (a chave inclui last_sign_in_at): quem já tinha conta e
+// comprou sem estar logado vê o pedido em "Meus pedidos" ao entrar de novo.
+// Só com e-mail confirmado — o servidor também confere.
+async function claimGuestOrdersOnce(user: User) {
+  if (!user.email_confirmed_at || typeof window === "undefined") return;
+  const key = `mww-guest-claim:${user.id}:${user.last_sign_in_at ?? ""}`;
+  try {
+    if (window.localStorage.getItem(key)) return;
+    await supabase.functions.invoke("claim-guest-customer");
+    window.localStorage.setItem(key, "1");
+  } catch {
+    // tenta de novo no próximo carregamento
+  }
+}
+
 async function ensureCustomerProfileNow(
   user: User,
   profile?: CustomerRow | null,
 ): Promise<DbCustomer | null> {
   const existing = await fetchMyCustomer(user.id);
-  if (existing) return existing;
+  if (existing) {
+    // Compras feitas sem login com o mesmo e-mail passam para a conta.
+    await claimGuestOrdersOnce(user);
+    return existing;
+  }
 
   const data =
     profile ?? (user.user_metadata?.customer_profile as CustomerRow | undefined) ?? null;

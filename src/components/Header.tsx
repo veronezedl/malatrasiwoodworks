@@ -54,7 +54,7 @@ function NavItem({
 
 export function Header() {
   const { itemCount } = useCart();
-  const { session, role, loading } = useAuth();
+  const { session, role, loading, signOut } = useAuth();
   const navigate = useNavigate();
   const accountTo = !session ? "/login" : role === "admin" ? "/admin" : "/conta";
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
@@ -211,6 +211,19 @@ export function Header() {
                   >
                     {role === "admin" ? "Painel de administração" : "Minha conta"}
                   </NavLink>
+                ) : null}
+                {session ? (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setMobileMenuOpen(false);
+                      await signOut();
+                      navigate("/");
+                    }}
+                    className="mt-2 border-t border-black/10 pt-5 text-left text-sm font-medium uppercase tracking-widest2 text-text-muted transition-colors hover:text-accent"
+                  >
+                    Sair da conta
+                  </button>
                 ) : (
                   <button
                     type="button"

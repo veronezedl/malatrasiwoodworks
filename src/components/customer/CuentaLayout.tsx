@@ -110,6 +110,15 @@ export function CuentaLayout() {
               </p>
               <p className="truncate text-xs text-text-muted">{customer.email}</p>
             </div>
+            {/* No celular as abas rolam para o lado e o "Sair" do fim some. */}
+            <button
+              type="button"
+              onClick={() => signOut()}
+              className="ml-auto flex shrink-0 items-center gap-1.5 rounded-brand px-2 py-1.5 text-xs font-medium text-text-muted hover:bg-bg-muted hover:text-accent lg:hidden"
+            >
+              <LogOut className="size-4" />
+              Sair
+            </button>
           </div>
 
           <Button asChild variant="accent" className="mt-4 w-full">
@@ -140,7 +149,7 @@ export function CuentaLayout() {
             <button
               type="button"
               onClick={() => signOut()}
-              className="flex items-center gap-3 whitespace-nowrap rounded-brand px-3 py-2.5 text-sm font-medium text-text-muted hover:bg-bg-muted hover:text-accent"
+              className="hidden items-center gap-3 whitespace-nowrap lg:flex rounded-brand px-3 py-2.5 text-sm font-medium text-text-muted hover:bg-bg-muted hover:text-accent"
             >
               <LogOut className="size-4" />
               Sair

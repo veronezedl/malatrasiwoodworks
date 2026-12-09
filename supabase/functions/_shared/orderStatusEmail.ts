@@ -70,38 +70,42 @@ function renderTracker(status: string): string {
   }
 
   const currentIndex = TRACKER_STEPS.indexOf(status);
-  const colWidth = 104;
-  const circleSize = 26;
-  const lineHeight = 1;
-  const halfLine = Math.round((colWidth - circleSize) / 2);
+  const size = 28;
+  const DONE = "#b28d3e";
+  const TODO_LINE = "#ddd3c2";
 
-  // A div interna (em vez de estilizar o <td> diretamente) é necessária
-  // porque o Gmail ignora "height" no td e usa a altura de linha padrão da
-  // fonte, deixando a barra muito mais grossa do que o pedido.
-  const lineDiv = (color: string) =>
-    `<div style="height:${lineHeight}px;line-height:${lineHeight}px;font-size:1px;background:${color};">&nbsp;</div>`;
+  // Cada etapa ocupa 20% da largura: [linha][bolinha][linha] + rótulo.
+  // A bolinha é uma div de tamanho fixo dentro da célula — se fosse a
+  // própria célula, o Gmail do celular a espremia e ela virava uma pílula.
+  // As linhas são células de largura percentual, então se ajustam à tela
+  // sem deformar a bolinha.
+  const line = (color: string) =>
+    `<div style="height:2px;line-height:2px;font-size:1px;background:${color};">&nbsp;</div>`;
 
   const cells = TRACKER_STEPS.map((step, i) => {
     const done = i <= currentIndex;
-    const circleBg = done ? "#b28d3e" : "#f1ece2";
-    const circleColor = done ? "#ffffff" : "#6b5f4f";
-    const leftLineColor = i === 0 ? "#ffffff" : done ? "#b28d3e" : "#e5e5e5";
-    const rightLineColor =
-      i === TRACKER_STEPS.length - 1 ? "#ffffff" : i < currentIndex ? "#b28d3e" : "#e5e5e5";
-    const labelColor = done ? "#1f1710" : "#6b5f4f";
+    const isCurrent = i === currentIndex;
+    const leftColor = i === 0 ? "transparent" : i <= currentIndex ? DONE : TODO_LINE;
+    const rightColor =
+      i === TRACKER_STEPS.length - 1 ? "transparent" : i < currentIndex ? DONE : TODO_LINE;
+    const circleStyle = done
+      ? `background:${DONE};color:#ffffff;border:2px solid ${DONE};`
+      : `background:#ffffff;color:#8a7d6b;border:2px solid ${TODO_LINE};`;
+    const ring = isCurrent ? "box-shadow:0 0 0 3px #efe3c8;" : "";
+    const labelColor = done ? "#1f1710" : "#8a7d6b";
 
     return `
-      <td width="${colWidth}" style="width:${colWidth}px;text-align:center;vertical-align:top;">
+      <td width="20%" style="width:20%;text-align:center;vertical-align:top;padding:0;">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
           <tr>
-            <td width="${halfLine}" style="width:${halfLine}px;padding:0;">${lineDiv(leftLineColor)}</td>
-            <td width="${circleSize}" style="width:${circleSize}px;height:${circleSize}px;line-height:${circleSize}px;border-radius:${circleSize / 2}px;background:${circleBg};color:${circleColor};font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;text-align:center;">
-              ${done ? "&#10003;" : i + 1}
+            <td width="50%" style="width:50%;padding:0;vertical-align:middle;">${line(leftColor)}</td>
+            <td style="padding:0;vertical-align:middle;">
+              <div style="width:${size}px;height:${size}px;min-width:${size}px;line-height:${size}px;border-radius:50%;${circleStyle}${ring}box-sizing:border-box;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;text-align:center;mso-line-height-rule:exactly;">${done ? "&#10003;" : i + 1}</div>
             </td>
-            <td width="${halfLine}" style="width:${halfLine}px;padding:0;">${lineDiv(rightLineColor)}</td>
+            <td width="50%" style="width:50%;padding:0;vertical-align:middle;">${line(rightColor)}</td>
           </tr>
         </table>
-        <div class="mww-step-label" style="margin-top:8px;font-family:Arial,Helvetica,sans-serif;font-size:10px;font-weight:600;line-height:1.3;white-space:nowrap;color:${labelColor};">
+        <div class="mww-step-label" style="margin-top:8px;font-family:Arial,Helvetica,sans-serif;font-size:11px;font-weight:${isCurrent ? 700 : 600};line-height:1.3;white-space:nowrap;color:${labelColor};">
           ${STEP_LABELS[step] ?? STATUS_LABELS[step]}
         </div>
       </td>`;
@@ -109,8 +113,8 @@ function renderTracker(status: string): string {
 
   return `
     <tr>
-      <td style="padding:20px 0 4px;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      <td style="padding:22px 0 4px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed;">
           <tr>${cells}</tr>
         </table>
       </td>

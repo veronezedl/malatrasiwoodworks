@@ -12,7 +12,7 @@ const MOBILE_CSS = `
     .mww-pad { padding-left: 20px !important; padding-right: 20px !important; }
     .mww-title { font-size: 21px !important; }
     .mww-hide-sm { display: none !important; }
-    .mww-step-label { font-size: 9px !important; }
+    .mww-step-label { font-size: 10px !important; }
     .mww-btn-table { width: 100% !important; }
     .mww-btn-table a { display: block !important; text-align: center !important; }
   }

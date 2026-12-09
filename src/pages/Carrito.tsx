@@ -58,7 +58,7 @@ import { GuestCheckoutForm } from "@/components/GuestCheckoutForm";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { startOnlinePayment } from "@/lib/mercadopago";
+import { embeddedPaymentEnabled, startOnlinePayment } from "@/lib/mercadopago";
 
 const currency = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -546,8 +546,9 @@ export function Carrito() {
         <span>{currency.format(total)}</span>
       </div>
       <p className="mt-1 text-xs text-text-muted">
-        Você paga com segurança na página do Mercado Pago, escolhendo Pix,
-        cartão ou boleto.
+        {embeddedPaymentEnabled
+          ? "Na próxima etapa você paga aqui mesmo, com Pix, cartão ou boleto — processado com segurança pelo Mercado Pago."
+          : "Você paga com segurança na página do Mercado Pago, escolhendo Pix, cartão ou boleto."}
       </p>
 
       <Button

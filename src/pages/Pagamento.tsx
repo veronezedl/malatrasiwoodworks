@@ -126,7 +126,13 @@ export function Pagamento() {
         return;
       }
       if (res.status === "rejected") {
-        setSubmitError(res.message ?? "O pagamento foi recusado. Tente outro cartão ou Pix.");
+        setSubmitError(
+          res.payment_type_id === "ticket"
+            ? "O Mercado Pago não conseguiu gerar o boleto. Confira o CPF e o endereço, ou pague com Pix ou cartão."
+            : res.payment_type_id === "bank_transfer"
+              ? "O Mercado Pago não conseguiu gerar o Pix agora. Tente de novo em instantes ou use cartão."
+              : (res.message ?? "O pagamento foi recusado. Tente outro cartão ou Pix."),
+        );
         setBrickKey((k) => k + 1); // recria o formulário para tentar de novo
         return;
       }

@@ -3,6 +3,16 @@
 // para poder ser pré-visualizado fora do Supabase.
 
 import { renderEmailButton } from "./emailTemplate.ts";
+import { wrapEmail } from "./emailLayout.ts";
+
+// Rótulos curtos do stepper: cabem nas 5 colunas da tela do celular.
+const STEP_LABELS: Record<string, string> = {
+  pending: "Pendente",
+  confirmed: "Confirmado",
+  processing: "Produção",
+  shipped: "Enviado",
+  delivered: "Entregue",
+};
 
 export const STATUS_LABELS: Record<string, string> = {
   pending: "Pendente",
@@ -91,8 +101,8 @@ function renderTracker(status: string): string {
             <td width="${halfLine}" style="width:${halfLine}px;padding:0;">${lineDiv(rightLineColor)}</td>
           </tr>
         </table>
-        <div style="margin-top:8px;font-family:Arial,Helvetica,sans-serif;font-size:10px;font-weight:600;line-height:1.3;color:${labelColor};">
-          ${STATUS_LABELS[step]}
+        <div class="mww-step-label" style="margin-top:8px;font-family:Arial,Helvetica,sans-serif;font-size:10px;font-weight:600;line-height:1.3;white-space:nowrap;color:${labelColor};">
+          ${STEP_LABELS[step] ?? STATUS_LABELS[step]}
         </div>
       </td>`;
   }).join("");
@@ -116,12 +126,12 @@ function renderItems(items: OrderItemRow[]): string {
 
       return `
         <tr>
-          <td width="56" style="padding:12px 0;border-bottom:1px solid #eeeeee;">${imgHtml}</td>
-          <td style="padding:12px;border-bottom:1px solid #eeeeee;font-family:Arial,Helvetica,sans-serif;">
-            <div style="font-size:14px;color:#1f1710;">${item.product_name}</div>
+          <td width="56" style="width:56px;padding:12px 0;border-bottom:1px solid #eeeeee;vertical-align:middle;">${imgHtml}</td>
+          <td style="padding:12px;border-bottom:1px solid #eeeeee;font-family:Arial,Helvetica,sans-serif;vertical-align:middle;">
+            <div style="font-size:14px;line-height:1.35;color:#1f1710;">${item.product_name}</div>
             <div style="margin-top:2px;font-size:12px;color:#6b5f4f;">${item.quantity} × ${currencyFmt.format(item.unit_price)}</div>
           </td>
-          <td style="padding:12px 0;border-bottom:1px solid #eeeeee;text-align:right;white-space:nowrap;font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:700;color:#1f1710;">
+          <td style="padding:12px 0;border-bottom:1px solid #eeeeee;text-align:right;vertical-align:middle;white-space:nowrap;font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:700;color:#1f1710;">
             ${currencyFmt.format(item.quantity * item.unit_price)}
           </td>
         </tr>`;
@@ -193,34 +203,34 @@ export function renderOrderStatusEmailHtml(
       : status === "delivered"
         ? renderReviewBlock(links.siteReviewUrl, links.googleReviewUrl)
         : "";
-  return `
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f1ece2;padding:32px 16px;">
+  return wrapEmail(`
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f1ece2;">
               <tr>
-                <td align="center">
-                  <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="width:560px;max-width:100%;background:#ffffff;border-radius:12px;">
+                <td align="center" class="mww-outer" style="padding:24px 12px;">
+                  <table role="presentation" class="mww-card" width="560" cellpadding="0" cellspacing="0" border="0" style="width:560px;max-width:100%;background:#ffffff;border-radius:12px;">
                     <tr>
-                      <td style="padding:32px 32px 24px;">
-                        <div style="font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#b28d3e;">
-                          Malatrasi WoodWorks
-                        </div>
-
-                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:12px;">
+                      <td class="mww-pad" style="padding:28px 28px 24px;">
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                           <tr>
-                            <td style="font-family:Arial,Helvetica,sans-serif;font-size:22px;font-weight:700;color:#1f1710;">
-                              Pedido ${order.order_number}
+                            <td style="font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#b28d3e;">
+                              Malatrasi WoodWorks
                             </td>
                             <td align="right" style="white-space:nowrap;">
-                              <span style="display:inline-block;background:#f1ece2;color:#1f1710;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;padding:6px 14px;border-radius:999px;">
+                              <span style="display:inline-block;background:#f1ece2;color:#1f1710;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;padding:5px 12px;border-radius:999px;">
                                 ${statusLabel}
                               </span>
                             </td>
                           </tr>
                         </table>
 
-                        <p style="margin:16px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#1f1710;">
+                        <div class="mww-title" style="margin-top:14px;font-family:Arial,Helvetica,sans-serif;font-size:24px;line-height:1.2;font-weight:700;color:#1f1710;white-space:nowrap;">
+                          Pedido ${order.order_number}
+                        </div>
+
+                        <p style="margin:14px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1f1710;">
                           Olá ${order.customer.full_name},
                         </p>
-                        <p style="margin:6px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#1f1710;">
+                        <p style="margin:4px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1f1710;">
                           ${statusMessage}
                         </p>
 
@@ -245,8 +255,8 @@ export function renderOrderStatusEmailHtml(
                             <td style="padding:10px 0 0;text-align:right;color:#6b5f4f;">${currencyFmt.format(order.subtotal)}</td>
                           </tr>
                           <tr>
-                            <td style="padding:4px 0 0;color:#6b5f4f;">Entrega${order.shipping_method_name ? ` (${order.shipping_method_name})` : ""}</td>
-                            <td style="padding:4px 0 0;text-align:right;color:#6b5f4f;">${currencyFmt.format(order.shipping_cost ?? 0)}</td>
+                            <td style="padding:6px 0 0;color:#6b5f4f;">Entrega${order.shipping_method_name ? `<div style="font-size:12px;line-height:1.4;color:#8a7d6b;">${order.shipping_method_name}</div>` : ""}</td>
+                            <td style="padding:6px 0 0;text-align:right;vertical-align:top;white-space:nowrap;color:#6b5f4f;">${currencyFmt.format(order.shipping_cost ?? 0)}</td>
                           </tr>
                           <tr>
                             <td style="padding:10px 0 0;border-top:1px solid #eeeeee;font-weight:700;color:#1f1710;font-size:15px;">Total</td>
@@ -280,5 +290,5 @@ export function renderOrderStatusEmailHtml(
                 </td>
               </tr>
             </table>
-`;
+`, `Pedido ${order.order_number} · ${statusLabel}`);
 }

@@ -212,6 +212,9 @@ export interface PublicOrder {
   subtotal: number;
   shipping_cost: number;
   total: number;
+  discount_amount?: number;
+  pix_discount_percent?: number | null;
+  pix_discount_amount?: number;
   shipping_method_name: string | null;
   created_at: string;
   shipping_full_name: string;

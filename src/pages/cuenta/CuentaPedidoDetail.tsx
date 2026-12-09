@@ -180,6 +180,12 @@ export function CuentaPedidoDetail() {
                 <span>Entrega{order.shipping_method_name ? ` (${order.shipping_method_name})` : ""}</span>
                 <span>{currency.format(order.shipping_cost)}</span>
               </div>
+              {Number(order.discount_amount ?? 0) > 0 && (
+                <div className="flex justify-between text-success">
+                  <span>Desconto Pix{order.pix_discount_percent ? ` ({order.pix_discount_percent}%)` : ""}</span>
+                  <span>-{currency.format(Number(order.discount_amount))}</span>
+                </div>
+              )}
               <div className="flex justify-between font-semibold text-primary">
                 <span>Total</span>
                 <span>{currency.format(order.total)}</span>

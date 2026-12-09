@@ -28,6 +28,7 @@ import { useToast } from "@/hooks/use-toast";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { fetchActiveProducts, fetchProductBySlug } from "@/lib/api/catalog";
 import { listActiveAddons } from "@/lib/api/addons";
+import { getPaymentSettings } from "@/lib/api/paymentSettings";
 import { listActiveCombos } from "@/lib/api/combos";
 import { fetchMyCustomer } from "@/lib/api/customers";
 import {
@@ -121,6 +122,13 @@ export function Carrito() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [placing, setPlacing] = React.useState(false);
+  // % de desconto no Pix (0 = loja não oferece), só para o aviso do carrinho.
+  const [pixPercent, setPixPercent] = React.useState(0);
+  React.useEffect(() => {
+    getPaymentSettings()
+      .then((s) => setPixPercent(s.pix_discount_enabled ? s.pix_discount_percent : 0))
+      .catch(() => setPixPercent(0));
+  }, []);
   const [shippingMethods, setShippingMethods] = React.useState<DbShippingMethod[]>([]);
   const [shippingMethodId, setShippingMethodId] = React.useState<string | null>(null);
   const [loadingShipping, setLoadingShipping] = React.useState(true);
@@ -454,6 +462,11 @@ export function Carrito() {
 
   const paymentNote = (
     <p className="text-xs text-text-muted">
+      {pixPercent > 0 && (
+        <strong className="mb-1 block text-sm text-success">
+          Pagando no Pix você ganha {String(pixPercent).replace(".", ",")}% de desconto
+        </strong>
+      )}
       {embeddedPaymentEnabled
         ? "Você paga aqui mesmo, com Pix, cartão ou boleto — processado com segurança pelo Mercado Pago."
         : "Você paga com segurança na página do Mercado Pago, escolhendo Pix, cartão ou boleto."}

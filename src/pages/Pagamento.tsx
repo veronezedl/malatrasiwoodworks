@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Payment } from "@mercadopago/sdk-react";
-import { Check, Copy, FileText, Lock, QrCode } from "lucide-react";
+import { Check, Copy, CreditCard, FileText, Lock, QrCode } from "lucide-react";
 import { fetchPublicOrder, type PublicOrder } from "@/lib/api/orders";
 import {
   embeddedPaymentEnabled,
@@ -10,6 +10,7 @@ import {
   startOnlinePayment,
   type PaymentResult,
 } from "@/lib/mercadopago";
+import { setOrderPaymentOption } from "@/lib/api/paymentSettings";
 import { useSeo } from "@/hooks/use-seo";
 import { Button } from "@/components/ui/button";
 import { CheckoutProgress } from "@/components/CheckoutProgress";
@@ -54,6 +55,10 @@ export function Pagamento() {
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [brickKey, setBrickKey] = React.useState(0);
   const [brickReady, setBrickReady] = React.useState(false);
+  // Desconto no Pix: quando a loja oferece, o cliente escolhe Pix (com
+  // desconto) ou cartão/boleto antes do formulário do Mercado Pago.
+  const [choice, setChoice] = React.useState<"pix" | "other" | null>(null);
+  const [choosing, setChoosing] = React.useState(false);
 
   React.useEffect(() => {
     if (!orderId || !token) {
@@ -77,6 +82,7 @@ export function Pagamento() {
         }
         if (o.status !== "pending") return setLoadError("Este pedido não aceita mais pagamento online.");
         setOrder(o);
+        setChoice(Number(o.discount_amount ?? 0) > 0 ? "pix" : null);
       })
       .catch(() => setLoadError("Não foi possível carregar o pedido."));
   }, [orderId, token, navigate]);
@@ -116,6 +122,25 @@ export function Pagamento() {
       },
     };
   }, [order]);
+
+  const pixAvailable = Number(order?.pix_discount_amount ?? 0) > 0;
+
+  async function choosePayment(option: "pix" | "other") {
+    if (!order) return;
+    setChoosing(true);
+    setSubmitError(null);
+    try {
+      const res = await setOrderPaymentOption(order.id, token, option);
+      setOrder({ ...order, discount_amount: res.discount_amount, total: res.total });
+      setChoice(option);
+      setBrickReady(false);
+      setBrickKey((k) => k + 1);
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : "Não foi possível atualizar a forma de pagamento.");
+    } finally {
+      setChoosing(false);
+    }
+  }
 
   async function handleSubmit({ formData }: { formData: unknown }) {
     if (!order) return;
@@ -177,6 +202,12 @@ export function Pagamento() {
           <span>{order.shipping_method_name ?? "Entrega"}</span>
           <span>{order.shipping_cost > 0 ? currency.format(order.shipping_cost) : "Grátis"}</span>
         </li>
+        {Number(order.discount_amount ?? 0) > 0 && (
+          <li className="flex justify-between gap-3 font-medium text-success">
+            <span>Desconto Pix{order.pix_discount_percent ? ` (${order.pix_discount_percent}%)` : ""}</span>
+            <span>-{currency.format(Number(order.discount_amount))}</span>
+          </li>
+        )}
       </ul>
       <div className="mt-4 flex items-baseline justify-between border-t border-black/10 pt-4">
         <span className="font-semibold text-primary">Total</span>
@@ -191,7 +222,11 @@ export function Pagamento() {
   return (
     <section className="mx-auto max-w-5xl px-4 pb-14 pt-8 sm:px-6 sm:pt-12">
       <CheckoutProgress current="pagamento" />
-      <p className="mt-4 text-sm text-text-muted">Escolha Pix, cartão ou boleto e conclua aqui mesmo.</p>
+      <p className="mt-4 text-sm text-text-muted">
+        {pixAvailable
+          ? `Pague no Pix e ganhe ${order.pix_discount_percent ?? ""}% de desconto, ou escolha cartão ou boleto.`
+          : "Escolha Pix, cartão ou boleto e conclua aqui mesmo."}
+      </p>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_320px]">
         <div className="min-w-0">
@@ -267,18 +302,73 @@ export function Pagamento() {
                   {submitError}
                 </div>
               )}
+              {pixAvailable && choice === null ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    disabled={choosing}
+                    onClick={() => choosePayment("pix")}
+                    className="rounded-brand border-2 border-accent bg-white p-5 text-left transition-colors hover:bg-bg-muted disabled:opacity-60"
+                  >
+                    <QrCode className="size-6 text-accent" />
+                    <p className="mt-2 font-heading text-lg font-bold text-primary">Pix</p>
+                    <p className="text-sm font-semibold text-success">
+                      {order.pix_discount_percent ? `${order.pix_discount_percent}% de desconto` : "Com desconto"}
+                    </p>
+                    <p className="mt-2 font-heading text-2xl font-bold text-primary">
+                      {currency.format(order.subtotal + order.shipping_cost - Number(order.pix_discount_amount))}
+                    </p>
+                    <p className="text-xs text-text-muted">
+                      Você economiza {currency.format(Number(order.pix_discount_amount))}
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={choosing}
+                    onClick={() => choosePayment("other")}
+                    className="rounded-brand border border-black/15 bg-white p-5 text-left transition-colors hover:bg-bg-muted disabled:opacity-60"
+                  >
+                    <CreditCard className="size-6 text-text-muted" />
+                    <p className="mt-2 font-heading text-lg font-bold text-primary">Cartão ou boleto</p>
+                    <p className="text-sm text-text-muted">Cartão em até 12x ou boleto</p>
+                    <p className="mt-2 font-heading text-2xl font-bold text-primary">
+                      {currency.format(order.subtotal + order.shipping_cost)}
+                    </p>
+                  </button>
+                </div>
+              ) : (
+              <>
+              {pixAvailable && (
+                <button
+                  type="button"
+                  disabled={choosing}
+                  onClick={() => setChoice(null)}
+                  className="mb-3 text-sm font-medium text-accent hover:underline disabled:opacity-60"
+                >
+                  ← Trocar forma de pagamento
+                </button>
+              )}
               {!brickReady && <p className="py-10 text-center text-sm text-text-muted">Carregando formas de pagamento...</p>}
               <Payment
                 key={brickKey}
                 initialization={initialization}
                 customization={{
-                  paymentMethods: {
-                    bankTransfer: "all",
-                    creditCard: "all",
-                    debitCard: "all",
-                    ticket: "all",
-                    maxInstallments: 12,
-                  },
+                  paymentMethods: !pixAvailable
+                    ? {
+                        bankTransfer: "all",
+                        creditCard: "all",
+                        debitCard: "all",
+                        ticket: "all",
+                        maxInstallments: 12,
+                      }
+                    : choice === "pix"
+                      ? { bankTransfer: ["pix"] }
+                      : {
+                          creditCard: "all",
+                          debitCard: "all",
+                          ticket: "all",
+                          maxInstallments: 12,
+                        },
                   visual: {
                     style: {
                       customVariables: {
@@ -293,6 +383,8 @@ export function Pagamento() {
                 onError={(error) => console.error("Payment Brick:", error)}
                 onSubmit={(param) => handleSubmit(param as { formData: unknown })}
               />
+              </>
+              )}
             </>
           )}
         </div>

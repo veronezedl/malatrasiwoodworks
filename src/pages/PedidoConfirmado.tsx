@@ -247,6 +247,12 @@ export function PedidoConfirmado() {
                     <span>Entrega</span>
                     <span>{order.shipping_cost === 0 ? "Grátis" : currency.format(order.shipping_cost)}</span>
                   </div>
+                  {Number(order.discount_amount ?? 0) > 0 && (
+                    <div className="flex justify-between text-success">
+                      <span>Desconto Pix{order.pix_discount_percent ? ` ({order.pix_discount_percent}%)` : ""}</span>
+                      <span>-{currency.format(Number(order.discount_amount))}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between pt-1 font-heading text-base font-bold text-primary">
                     <span>Total</span>
                     <span>{currency.format(order.total)}</span>

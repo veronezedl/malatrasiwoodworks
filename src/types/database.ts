@@ -134,6 +134,10 @@ export interface DbOrder {
   shipping_method_name: string | null;
   shipping_cost: number;
   total: number;
+  // Desconto aplicado (Pix) e o desconto potencial calculado na criação.
+  discount_amount?: number;
+  pix_discount_percent?: number | null;
+  pix_discount_amount?: number;
   shipping_full_name: string;
   shipping_phone: string;
   shipping_address_line1: string;

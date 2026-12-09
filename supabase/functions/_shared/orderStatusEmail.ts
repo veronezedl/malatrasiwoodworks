@@ -262,6 +262,14 @@ export function renderOrderStatusEmailHtml(
                             <td style="padding:6px 0 0;color:#6b5f4f;">Entrega${order.shipping_method_name ? `<div style="font-size:12px;line-height:1.4;color:#8a7d6b;">${order.shipping_method_name}</div>` : ""}</td>
                             <td style="padding:6px 0 0;text-align:right;vertical-align:top;white-space:nowrap;color:#6b5f4f;">${currencyFmt.format(order.shipping_cost ?? 0)}</td>
                           </tr>
+                          ${
+                            Number(order.discount_amount ?? 0) > 0
+                              ? `<tr>
+                            <td style="padding:6px 0 0;color:#2f7d4f;">Desconto Pix${order.pix_discount_percent ? ` (${order.pix_discount_percent}%)` : ""}</td>
+                            <td style="padding:6px 0 0;text-align:right;white-space:nowrap;color:#2f7d4f;">-${currencyFmt.format(Number(order.discount_amount))}</td>
+                          </tr>`
+                              : ""
+                          }
                           <tr>
                             <td style="padding:10px 0 0;border-top:1px solid #eeeeee;font-weight:700;color:#1f1710;font-size:15px;">Total</td>
                             <td style="padding:10px 0 0;border-top:1px solid #eeeeee;text-align:right;font-weight:700;color:#1f1710;font-size:15px;">${currencyFmt.format(order.total)}</td>

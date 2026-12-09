@@ -36,6 +36,7 @@ interface OrderRow {
   public_token: string | null;
   subtotal: number;
   shipping_cost: number | null;
+  discount_amount: number | null;
   shipping_method_name: string | null;
   total: number;
   customer: { full_name: string; email: string | null } | null;
@@ -43,7 +44,7 @@ interface OrderRow {
 }
 
 const SELECT =
-  "id, order_number, public_token, subtotal, shipping_cost, shipping_method_name, total, customer:customers(full_name, email), order_items(product_id, product_name, unit_price, quantity)";
+  "id, order_number, public_token, subtotal, shipping_cost, shipping_method_name, discount_amount, total, customer:customers(full_name, email), order_items(product_id, product_name, unit_price, quantity)";
 
 function iso(msAgo: number) {
   return new Date(Date.now() - msAgo).toISOString();
@@ -129,6 +130,8 @@ Deno.serve(async () => {
         subtotal: Number(order.subtotal),
         shippingCost: Number(order.shipping_cost ?? 0),
         shippingLabel: order.shipping_method_name,
+        discountAmount: Number(order.discount_amount ?? 0),
+        discountLabel: "Desconto Pix",
         total: Number(order.total),
         estimatedDays: null,
         isEstimate: false,

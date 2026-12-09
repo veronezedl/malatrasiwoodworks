@@ -169,6 +169,12 @@ export function AdminOrderQuickView({ orderId }: { orderId: string }) {
                   <span>Entrega{order.shipping_method_name ? ` (${order.shipping_method_name})` : ""}</span>
                   <span>{currency.format(order.shipping_cost)}</span>
                 </div>
+                {Number(order.discount_amount ?? 0) > 0 && (
+                  <div className="flex justify-between text-success">
+                    <span>Desconto Pix{order.pix_discount_percent ? ` ({order.pix_discount_percent}%)` : ""}</span>
+                    <span>-{currency.format(Number(order.discount_amount))}</span>
+                  </div>
+                )}
               </div>
               <div className="mt-1 flex justify-between border-t border-black/10 pt-2 text-sm font-semibold text-primary">
                 <span>Total</span>

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Link, useOutletContext, useParams } from "react-router-dom";
+import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { ArrowLeft, Lock } from "lucide-react";
 import {
   getMyQuoteRequest,
@@ -8,6 +8,7 @@ import {
 } from "@/lib/api/quotes";
 import { listActiveHandleModels } from "@/lib/api/handleModels";
 import { PRODUCT_TYPES, calculateEstimate } from "@/lib/pricing";
+import { quoteCode } from "@/lib/quoteCode";
 import { useToast } from "@/hooks/use-toast";
 import { useSeo } from "@/hooks/use-seo";
 import {
@@ -39,6 +40,7 @@ export function CuentaOrcamentoDetail() {
   const { id } = useParams<{ id: string }>();
   const { customer } = useOutletContext<CuentaContext>();
   const { showToast } = useToast();
+  const navigate = useNavigate();
   useSeo(
     "Detalhes do orçamento · Malatrasi WoodWorks",
     "Consulte e ajuste o seu pedido de orçamento.",
@@ -142,7 +144,7 @@ export function CuentaOrcamentoDetail() {
               selectedHandleModel ? ` · ${selectedHandleModel.name}` : ""
             }`
           : null;
-      const updated = await updateMyQuoteRequest(quote.id, {
+      await updateMyQuoteRequest(quote.id, {
         description: description.trim(),
         woodType: woodType.trim() || null,
         dimensions: dimensionsSummary,
@@ -154,9 +156,8 @@ export function CuentaOrcamentoDetail() {
         handleModelId: handleModelId || null,
         estimatedPrice: estimate?.estimatedPrice ?? null,
       });
-      setQuote(updated);
-      fillForm(updated);
       showToast("Orçamento atualizado");
+      navigate("/conta/orcamentos");
     } catch (err) {
       setFormError(
         err instanceof Error ? err.message : "Não foi possível salvar as alterações.",
@@ -177,7 +178,7 @@ export function CuentaOrcamentoDetail() {
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <h1 className="font-heading text-2xl font-bold text-primary">
-          Pedido de orçamento
+          Orçamento {quoteCode(quote.id)}
         </h1>
         <Badge variant={editable ? "default" : "accent"}>
           {QUOTE_STATUS_LABELS[quote.status]}

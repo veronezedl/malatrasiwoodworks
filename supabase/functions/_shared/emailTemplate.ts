@@ -33,6 +33,9 @@ export interface ProposalEmailParams {
   subtotal: number | null;
   shippingCost?: number | null;
   shippingLabel?: string | null;
+  // Desconto aplicado (ex.: Pix) e seu rótulo; abatido do total.
+  discountAmount?: number | null;
+  discountLabel?: string | null;
   total: number | null;
   estimatedDays?: string | null;
   isEstimate: boolean;
@@ -77,7 +80,7 @@ function renderItemsRows(items: ProposalLineItem[]): string {
 
 export function renderProposalEmailHtml(params: ProposalEmailParams): string {
   const logoUrl = `${params.siteUrl.replace(/\/$/, "")}/logo-mail.png`;
-  const subtitle = params.kind === "orcamento" ? "Proposta Comercial" : "Extrato de Pedido";
+  const subtitle = params.kind === "orcamento" ? "Extrato de Orçamento" : "Extrato de Pedido";
 
   return wrapEmail(`
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f1ece2;">
@@ -142,6 +145,14 @@ export function renderProposalEmailHtml(params: ProposalEmailParams): string {
                       ? `<tr>
                           <td style="padding:4px 8px 0;color:#6b5f4f;">Entrega${params.shippingLabel ? `<div style="font-size:11px;line-height:1.4;color:#8a7d6b;">${params.shippingLabel}</div>` : ""}</td>
                           <td style="padding:4px 8px 0;text-align:right;vertical-align:top;white-space:nowrap;color:#6b5f4f;">${fmtMoney(params.shippingCost)}</td>
+                        </tr>`
+                      : ""
+                  }
+                  ${
+                    params.discountAmount && params.discountAmount > 0
+                      ? `<tr>
+                          <td style="padding:4px 8px 0;color:#2f7d4f;">${params.discountLabel ?? "Desconto"}</td>
+                          <td style="padding:4px 8px 0;text-align:right;white-space:nowrap;color:#2f7d4f;">-${fmtMoney(params.discountAmount)}</td>
                         </tr>`
                       : ""
                   }

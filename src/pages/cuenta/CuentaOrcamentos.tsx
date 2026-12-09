@@ -2,6 +2,7 @@ import * as React from "react";
 import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { listMyQuoteRequests } from "@/lib/api/quotes";
+import { quoteCode } from "@/lib/quoteCode";
 import { QUOTE_STATUS_LABELS, type DbQuoteRequest, type QuoteStatus } from "@/types/database";
 import { useSeo } from "@/hooks/use-seo";
 import { Badge } from "@/components/ui/badge";
@@ -69,6 +70,9 @@ export function CuentaOrcamentos() {
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-semibold text-primary">
+                  <span className="mr-2 text-xs font-bold tracking-widest2 text-accent">
+                    {quoteCode(quote.id)}
+                  </span>
                   {quote.description.length > 80
                     ? `${quote.description.slice(0, 80)}...`
                     : quote.description}

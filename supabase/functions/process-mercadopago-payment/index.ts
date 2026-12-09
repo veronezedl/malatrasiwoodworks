@@ -15,6 +15,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
 import { applyMercadoPagoPayment } from "../_shared/mpOrderSync.ts";
+import { setPixDiscount } from "../_shared/pixDiscount.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -81,7 +82,7 @@ Deno.serve(async (req) => {
     const { data: order } = await supabase
       .from("orders")
       .select(
-        "id, order_number, status, payment_status, payment_method, total, shipping_cost, shipping_method_name, public_token, order_items(product_name, unit_price, quantity), customer:customers(full_name, email, cpf_cnpj, postal_code, address_line1, address_number, neighborhood, city, region)",
+        "id, order_number, status, payment_status, payment_method, subtotal, total, discount_amount, pix_discount_amount, shipping_cost, shipping_method_name, public_token, order_items(product_name, unit_price, quantity), customer:customers(full_name, email, cpf_cnpj, postal_code, address_line1, address_number, neighborhood, city, region)",
       )
       .eq("id", orderId)
       .maybeSingle();
@@ -92,6 +93,15 @@ Deno.serve(async (req) => {
     if (order.status !== "pending" || order.payment_method !== "mercadopago") {
       return json({ error: "Este pedido não aceita mais pagamento online." }, 409);
     }
+
+    // Desconto do Pix: vale só para pagamento no Pix. Aqui o servidor decide
+    // pelo meio realmente usado, para que ninguém pague outro meio com o
+    // desconto (nem o Pix sem ele): ajusta o total ANTES de cobrar.
+    const { total: chargeTotal } = await setPixDiscount(
+      supabase,
+      order,
+      formData.payment_method_id === "pix",
+    );
 
     const customer = order.customer as unknown as {
       full_name: string | null;
@@ -135,7 +145,7 @@ Deno.serve(async (req) => {
 
     const items = (order.order_items ?? []) as { product_name: string; unit_price: number; quantity: number }[];
     const body: Record<string, unknown> = {
-      transaction_amount: Number(order.total),
+      transaction_amount: chargeTotal,
       description: `Pedido ${order.order_number} · Malatrasi WoodWorks`,
       payment_method_id: formData.payment_method_id,
       external_reference: order.id,

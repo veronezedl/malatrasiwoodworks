@@ -30,7 +30,14 @@ export interface PricedOrder {
   subtotal: number;
   shipping: { id: string; name: string; price: number };
   total: number;
+  // Desconto que o cliente ganha se pagar no Pix, pela regra do admin
+  // (payment_settings). O total acima NÃO o inclui: ele só é abatido quando
+  // o cliente escolhe o Pix (ver pixDiscount.ts).
+  pix: { percent: number; amount: number };
 }
+
+// Tipo de cada linha, para a regra do desconto no Pix.
+type LineKind = "product" | "promo" | "combo" | "addon";
 
 // Erro de validação do pedido (vira 400 com a mensagem para o cliente).
 export class PricingError extends Error {}
@@ -88,6 +95,7 @@ export async function priceOrder(
   const productItems = items.filter((i) => i.product_id);
   const comboItems = items.filter((i) => i.combo_id);
   const lines: PricedLine[] = [];
+  const lineKinds: LineKind[] = [];
   // Peso total do carrinho (kg) para o frete por peso; itens sem peso invalidam o cálculo.
   let totalKg = 0;
   let weightUnknown = false;
@@ -137,6 +145,7 @@ export async function priceOrder(
         unit_price: unitPriceForQty(basePrice, product.price_tiers, item.quantity),
         quantity: item.quantity,
       });
+      lineKinds.push(promoPrices.has(product.id) ? "promo" : "product");
       lineAddons.push({
         name: product.name,
         quantity: item.quantity,
@@ -176,6 +185,7 @@ export async function priceOrder(
         unit_price: round2(combo.price),
         quantity: item.quantity,
       });
+      lineKinds.push("combo");
       totalKg += comboKg * item.quantity;
       lineAddons.push({
         name: `Kit: ${combo.name}`,
@@ -207,6 +217,7 @@ export async function priceOrder(
           unit_price: round2(addon.price),
           quantity: line.quantity,
         });
+        lineKinds.push("addon");
       }
     }
   }
@@ -251,10 +262,38 @@ export async function priceOrder(
   }
 
   const subtotal = round2(lines.reduce((sum, l) => sum + l.unit_price * l.quantity, 0));
+
+  // Desconto no Pix: regra gerenciada pelo admin em payment_settings.
+  const { data: settings } = await supabase
+    .from("payment_settings")
+    .select(
+      "pix_discount_enabled, pix_discount_percent, pix_apply_to_promo_products, pix_apply_to_combos, pix_apply_to_addons, pix_apply_to_shipping",
+    )
+    .eq("id", 1)
+    .maybeSingle();
+  let pix = { percent: 0, amount: 0 };
+  const percent = Number(settings?.pix_discount_percent ?? 0);
+  if (settings?.pix_discount_enabled && percent > 0) {
+    let base = 0;
+    lines.forEach((l, i) => {
+      const kind = lineKinds[i];
+      const eligible =
+        kind === "product" ||
+        (kind === "promo" && settings.pix_apply_to_promo_products) ||
+        (kind === "combo" && settings.pix_apply_to_combos) ||
+        (kind === "addon" && settings.pix_apply_to_addons);
+      if (eligible) base += l.unit_price * l.quantity;
+    });
+    if (settings.pix_apply_to_shipping) base += shippingPrice;
+    const amount = Math.min(round2((base * percent) / 100), round2(subtotal + shippingPrice));
+    if (amount > 0) pix = { percent, amount };
+  }
+
   return {
     lines,
     subtotal,
     shipping: { id: shipping.id, name: shippingName, price: shippingPrice },
     total: round2(subtotal + shippingPrice),
+    pix,
   };
 }

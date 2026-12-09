@@ -155,6 +155,10 @@ Deno.serve(async (req) => {
               subtotal: order.subtotal,
               shippingCost: order.shipping_cost ?? 0,
               shippingLabel: order.shipping_method_name,
+              discountAmount: Number(order.discount_amount ?? 0),
+              discountLabel: order.pix_discount_percent
+                ? `Desconto Pix (${order.pix_discount_percent}%)`
+                : "Desconto Pix",
               total: order.total,
               estimatedDays: null,
               isEstimate: false,

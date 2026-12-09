@@ -86,6 +86,8 @@ Deno.serve(async (req) => {
         shipping_method_name: priced.shipping.name,
         shipping_cost: priced.shipping.price,
         total: priced.total,
+        pix_discount_percent: priced.pix.amount > 0 ? priced.pix.percent : null,
+        pix_discount_amount: priced.pix.amount,
         shipping_full_name: customer.full_name,
         shipping_phone: customer.phone,
         shipping_address_line1: customer.address_line1,

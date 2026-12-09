@@ -21,6 +21,20 @@ import { identifyCaller } from "../_shared/caller.ts";
 const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const FRESH_MS = 15 * 60 * 1000;
 
+const PRODUCT_TYPE_LABELS: Record<string, string> = {
+  tabua: "Tábua de corte",
+  mesa: "Mesa",
+  banco: "Banco / assento",
+  aparador: "Aparador / estante",
+  luminaria: "Luminária",
+  outro: "Outro",
+};
+
+// Mesma regra de src/lib/quoteCode.ts (ex.: ORC-3F9A1C).
+function quoteCode(id: string): string {
+  return `ORC-${id.replace(/-/g, "").slice(0, 6).toUpperCase()}`;
+}
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -64,7 +78,26 @@ Deno.serve(async (req) => {
       quote.width_cm && quote.length_cm
         ? `${quote.width_cm} x ${quote.length_cm}${quote.height_cm ? ` x ${quote.height_cm}` : ""} cm`
         : quote.dimensions;
-    const itemDescription = escapeHtml([quote.description, dimensionsLabel].filter(Boolean).join(" — "));
+    // Linha da peça no mesmo formato do extrato do pedido: título + detalhes.
+    const handleName = quote.handle_model_id
+      ? (await supabase.from("handle_models").select("name").eq("id", quote.handle_model_id).maybeSingle()).data?.name
+      : null;
+    const specs = [
+      quote.product_type ? PRODUCT_TYPE_LABELS[quote.product_type] ?? quote.product_type : null,
+      dimensionsLabel,
+      handleName,
+      quote.wood_type ? `Madeira: ${quote.wood_type}` : null,
+    ].filter(Boolean) as string[];
+    const description = String(quote.description);
+    const itemDescription =
+      `<div style="font-weight:700;">${escapeHtml(description.length > 240 ? `${description.slice(0, 240)}…` : description)}</div>` +
+      (specs.length
+        ? `<div style="margin-top:4px;font-size:12px;line-height:1.5;color:#6b5f4f;">${specs.map(escapeHtml).join(" · ")}</div>`
+        : "") +
+      (quote.reference_image_url
+        ? `<div style="margin-top:4px;font-size:12px;"><a href="${escapeHtml(quote.reference_image_url)}" target="_blank" style="color:#b28d3e;font-weight:700;">Ver imagem de referência</a></div>`
+        : "");
+    const code = quoteCode(quote.id);
     const accountUrl = customer.auth_user_id ? `${siteUrl}/conta/orcamentos` : null;
     const errors: string[] = [];
 
@@ -74,11 +107,11 @@ Deno.serve(async (req) => {
       const sent = await sendEmail({
         to: customer.email,
         replyTo,
-        subject: `Seu orçamento está pronto · ${currency.format(price)} — Malatrasi WoodWorks`,
+        subject: `Orçamento ${code} pronto · ${currency.format(price)} — Malatrasi WoodWorks`,
         html: renderProposalEmailHtml({
           kind: "orcamento",
           customerName: escapeHtml(customer.full_name),
-          heading: "Seu orçamento está pronto",
+          heading: `Orçamento pronto — ${code}`,
           introText:
             "Analisamos o seu pedido de peça sob medida e preparamos o valor abaixo. Para aprovar ou ajustar algum detalhe, é só responder este e-mail.",
           items: [{ description: itemDescription, quantity: 1, unitPrice: price, total: price }],
@@ -100,10 +133,11 @@ Deno.serve(async (req) => {
     const sentAdmin = await sendEmail({
       to: adminTo,
       replyTo: customer.email,
-      subject: "Novo pedido de orçamento sob encomenda",
+      subject: `Novo pedido de orçamento ${code}`,
       html: `
         <div style="font-family:Inter,Arial,sans-serif;color:#1f1710;max-width:480px;margin:0 auto">
           <h1 style="color:#1f1710;font-size:20px">Novo pedido de orçamento</h1>
+          <p style="font-size:15px">Orçamento <strong>${code}</strong></p>
           <p style="font-size:15px">Cliente: <strong>${escapeHtml(customer.full_name)}</strong> (${escapeHtml(customer.email)}, ${escapeHtml(customer.phone)})</p>
           ${quote.wood_type ? `<p style="font-size:15px">Madeira desejada: <strong>${escapeHtml(quote.wood_type)}</strong></p>` : ""}
           ${dimensionsLabel ? `<p style="font-size:15px">Dimensões: <strong>${escapeHtml(dimensionsLabel)}</strong></p>` : ""}
@@ -121,13 +155,14 @@ Deno.serve(async (req) => {
     const sentCustomer = await sendEmail({
       to: customer.email,
       replyTo,
-      subject: "Recebemos seu pedido de orçamento — Malatrasi WoodWorks",
+      subject: `Orçamento ${code} recebido — Malatrasi WoodWorks`,
       html: renderProposalEmailHtml({
         kind: "orcamento",
         customerName: escapeHtml(customer.full_name),
-        heading: "Solicitação de orçamento recebida",
-        introText:
-          "Recebemos seu pedido de orçamento sob medida e vamos analisar os detalhes. Em breve entramos em contato para confirmar o valor final.",
+        heading: `Orçamento recebido — ${code}`,
+        introText: accountUrl
+          ? "Recebemos seu pedido de orçamento! Confira abaixo os detalhes da peça. Enquanto o status for Novo, você pode ajustar as informações na sua conta; em breve entramos em contato para confirmar o valor final."
+          : "Recebemos seu pedido de orçamento! Confira abaixo os detalhes da peça. Em breve entramos em contato para confirmar o valor final.",
         items: [{ description: itemDescription, quantity: 1, unitPrice: estimate, total: estimate }],
         subtotal: estimate,
         total: estimate,

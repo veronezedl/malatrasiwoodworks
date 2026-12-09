@@ -40,7 +40,7 @@ Deno.serve(async (req) => {
     const { data: order } = await supabase
       .from("orders")
       .select(
-        "id, order_number, status, payment_status, payment_method, mp_status, subtotal, shipping_cost, total, shipping_method_name, created_at, mp_preference_id, shipping_full_name, shipping_address_line1, shipping_address_number, shipping_address_line2, shipping_neighborhood, shipping_city, shipping_region, shipping_postal_code, tracking_code, tracking_url, public_token, order_items(product_name, unit_price, quantity), customer:customers(email, auth_user_id)",
+        "id, order_number, status, payment_status, payment_method, mp_status, subtotal, shipping_cost, total, discount_amount, pix_discount_percent, pix_discount_amount, shipping_method_name, created_at, mp_preference_id, shipping_full_name, shipping_address_line1, shipping_address_number, shipping_address_line2, shipping_neighborhood, shipping_city, shipping_region, shipping_postal_code, tracking_code, tracking_url, public_token, order_items(product_name, unit_price, quantity), customer:customers(email, auth_user_id)",
       )
       .eq("id", orderId)
       .maybeSingle();

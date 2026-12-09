@@ -19,6 +19,7 @@ import { TerminosCondiciones } from "@/pages/TerminosCondiciones";
 import { PoliticaDevoluciones } from "@/pages/PoliticaDevoluciones";
 import { Carrito } from "@/pages/Carrito";
 import { PedidoConfirmado } from "@/pages/PedidoConfirmado";
+import { Pagamento } from "@/pages/Pagamento";
 import { Registro } from "@/pages/Registro";
 import { Login } from "@/pages/Login";
 import { RecuperarPassword } from "@/pages/RecuperarPassword";
@@ -69,6 +70,7 @@ function App() {
               <Route path="devolucoes" element={<PoliticaDevoluciones />} />
               <Route path="carrinho" element={<Carrito />} />
               <Route path="pedido-confirmado" element={<PedidoConfirmado />} />
+              <Route path="pagamento" element={<Pagamento />} />
               <Route path="pedido" element={<PedidoConfirmado />} />
               <Route path="cadastro" element={<Registro />} />
               <Route path="login" element={<Login />} />

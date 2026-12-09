@@ -11,6 +11,7 @@
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY  (injetadas automaticamente pelo Supabase)
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { runInBackground } from "../_shared/notifyOrder.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -118,9 +119,10 @@ Deno.serve(async (req) => {
       throw quoteError ?? new Error("Não foi possível enviar o pedido de orçamento.");
     }
 
-    // Notificação best-effort — o orçamento já ficou salvo mesmo se isso falhar.
+    // Notificação em segundo plano — o orçamento já ficou salvo mesmo se
+    // isso falhar; o waitUntil mantém a função viva até o e-mail sair.
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/notify-new-quote`, {
+    runInBackground(fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/notify-new-quote`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${serviceRoleKey}`,
@@ -128,7 +130,11 @@ Deno.serve(async (req) => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ quoteId: quote.id }),
-    }).catch(() => {});
+    })
+      .then(async (res) => {
+        if (!res.ok) console.error(`notify-new-quote respondeu ${res.status}: ${await res.text()}`);
+      })
+      .catch((err) => console.error("Falha ao chamar notify-new-quote:", err)));
 
     return new Response(JSON.stringify({ quote }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },

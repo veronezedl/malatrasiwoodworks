@@ -15,7 +15,7 @@
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
-import { notifyOrderStatusInBackground } from "../_shared/notifyOrder.ts";
+import { applyMercadoPagoPayment } from "../_shared/mpOrderSync.ts";
 
 // Valida a assinatura conforme documentado pelo Mercado Pago: o header
 // x-signature vem como "ts=<timestamp>,v1=<hash>"; o hash é um
@@ -112,66 +112,12 @@ Deno.serve(async (req) => {
       });
     }
     const payment = await paymentRes.json();
-    const orderId: string | undefined = payment.external_reference;
-    const mpStatus: string = payment.status; // approved | pending | in_process | rejected | cancelled | refunded
-
-    if (!orderId) {
-      return new Response(JSON.stringify({ received: true }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
 
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
-
-    const { data: order } = await supabase
-      .from("orders")
-      .select("id, status, payment_status, mp_status")
-      .eq("id", orderId)
-      .maybeSingle();
-    if (!order) {
-      return new Response(JSON.stringify({ received: true }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const paymentStatus =
-      mpStatus === "approved" ? "paid" : ["rejected", "cancelled"].includes(mpStatus) ? "failed" : "pending";
-
-    const updates: Record<string, unknown> = {
-      mp_payment_id: String(payment.id),
-      mp_status: mpStatus,
-      payment_status: paymentStatus,
-    };
-
-    // Pagamento aprovado avança o pedido pra "confirmed" automaticamente —
-    // só se ele ainda estiver "pending", pra não regredir um pedido que o
-    // admin já moveu adiante manualmente (ex.: um webhook atrasado/repetido).
-    const shouldAdvanceStatus = mpStatus === "approved" && order.status === "pending";
-    if (shouldAdvanceStatus) {
-      updates.status = "confirmed";
-    }
-
-    await supabase.from("orders").update(updates).eq("id", orderId);
-
-    // Pagamento que fica aguardando compensação (boleto) ou em análise
-    // (cartão): avisa o cliente que o pedido foi recebido — uma vez só, no
-    // primeiro aviso do Mercado Pago sobre esse pedido. Pix pendente não
-    // conta: é pago em minutos e o cliente recebe direto o "Confirmado".
-    const awaitingPayment =
-      !order.mp_status &&
-      order.status === "pending" &&
-      (mpStatus === "in_process" ||
-        (mpStatus === "pending" && payment.payment_type_id === "ticket"));
-    if (awaitingPayment) {
-      notifyOrderStatusInBackground({ orderId, status: "pending", awaitingPayment: true });
-    }
-
-    if (shouldAdvanceStatus) {
-      notifyOrderStatusInBackground({ orderId, status: "confirmed", isNewOrder: false });
-    }
+    await applyMercadoPagoPayment(supabase, payment);
 
     return new Response(JSON.stringify({ received: true }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },

@@ -8,11 +8,13 @@
 //
 // Variáveis de ambiente necessárias (Project Settings → Edge Functions → Secrets):
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY  (injetadas automaticamente pelo Supabase)
-//   RESEND_API_KEY
-//   RESEND_FROM_EMAIL            ex: "Malatrasi WoodWorks <pedidos@malatrasiwoodworks.com.br>"
-//   STORE_ADMIN_EMAIL            reply-to dos emails enviados ao cliente
-//   ORDER_NOTIFY_EMAIL           (opcional) destino do aviso de pedido novo;
-//                                padrão: malatrasiww@gmail.com
+//   RESEND_API_KEY, RESEND_FROM_EMAIL (opcional), STORE_ADMIN_EMAIL,
+//   ORDER_NOTIFY_EMAIL — ver ../_shared/resend.ts.
+//
+// Avisos à loja: "Venda confirmada" quando o pagamento online é aprovado
+// (paymentApproved) e "Novo pedido" na criação só para pedidos que não
+// passam pelo Mercado Pago — antes o aviso saía na criação, inclusive de
+// quem desistia no pagamento.
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { renderProposalEmailHtml } from "../_shared/emailTemplate.ts";
@@ -23,6 +25,7 @@ import {
 } from "../_shared/orderStatusEmail.ts";
 import { publicOrderUrl, trackingLink } from "../_shared/orderLinks.ts";
 import { requireAdmin } from "../_shared/adminAuth.ts";
+import { emailConfig, escapeHtml, sendEmail } from "../_shared/resend.ts";
 
 const currencyFmt = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -35,29 +38,6 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-// Envia pelo Resend e devolve o motivo quando ele recusa (chave inválida,
-// domínio não verificado...) — antes o erro era descartado em silêncio.
-async function sendEmail(
-  resendKey: string,
-  payload: Record<string, unknown>,
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) return { ok: true };
-    const error = `Resend ${res.status}: ${(await res.text()).slice(0, 300)}`;
-    console.error(`E-mail para ${payload.to} recusado — ${error}`);
-    return { ok: false, error };
-  } catch (err) {
-    const error = `Falha de rede no Resend: ${err instanceof Error ? err.message : String(err)}`;
-    console.error(error);
-    return { ok: false, error };
-  }
-}
-
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -67,7 +47,7 @@ Deno.serve(async (req) => {
     // awaitingPayment: chamado pelo mercadopago-webhook quando o pagamento
     // fica aguardando compensação (boleto, cartão em análise) — aí sim o
     // cliente recebe o "Pedido recebido".
-    const { orderId, status, isNewOrder, awaitingPayment } = await req.json();
+    const { orderId, status, isNewOrder, awaitingPayment, paymentApproved } = await req.json();
     if (!orderId || !status) {
       return new Response(JSON.stringify({ error: "orderId e status são obrigatórios" }), {
         status: 400,
@@ -113,13 +93,7 @@ Deno.serve(async (req) => {
     const emailErrors: string[] = [];
 
     // ─── Email via Resend ───────────────────────────────────────────────
-    const resendKey = Deno.env.get("RESEND_API_KEY");
-    const fromEmail = Deno.env.get("RESEND_FROM_EMAIL");
-    const siteUrl = Deno.env.get("SITE_URL") ?? "https://malatrasi-woodworks.vercel.app";
-    // Cadastrado como remetente das notificações no Resend, sem caixa de
-    // entrada própria — respostas do cliente ao e-mail do pedido devem cair
-    // aqui, não se perder.
-    const adminReplyEmail = Deno.env.get("STORE_ADMIN_EMAIL");
+    const { apiKey: resendKey, replyTo: adminReplyEmail, adminTo, siteUrl } = emailConfig();
     const placeId = Deno.env.get("GOOGLE_PLACE_ID");
     const orderUrl = publicOrderUrl(siteUrl, order);
 
@@ -135,7 +109,7 @@ Deno.serve(async (req) => {
       order.payment_method === "mercadopago" &&
       order.payment_status !== "paid";
 
-    if (resendKey && fromEmail && (isNewOrder || awaitingPayment)) {
+    if (resendKey && (isNewOrder || awaitingPayment)) {
       if (skipCustomerReceipt) {
         // Nada para o cliente agora (ver acima).
       } else {
@@ -157,16 +131,15 @@ Deno.serve(async (req) => {
               ? "Já pago via Mercado Pago."
               : "Aguardando a compensação do pagamento no Mercado Pago (boleto compensa em até 3 dias úteis)."
             : undefined;
-        const sent = await sendEmail(resendKey, {
-            from: fromEmail,
+        const sent = await sendEmail({
             to: order.customer.email,
-            ...(adminReplyEmail ? { reply_to: adminReplyEmail } : {}),
+            replyTo: adminReplyEmail,
             subject: isPendingMercadoPago
               ? `Pedido ${order.order_number} recebido — Malatrasi WoodWorks`
               : `Pedido ${order.order_number} confirmado — Malatrasi WoodWorks`,
             html: renderProposalEmailHtml({
               kind: "pedido",
-              customerName: order.customer.full_name,
+              customerName: escapeHtml(order.customer.full_name),
               heading: isPendingMercadoPago
                 ? `Pedido recebido — ${order.order_number}`
                 : `Pedido confirmado — ${order.order_number}`,
@@ -194,11 +167,10 @@ Deno.serve(async (req) => {
         notifiedEmail = sent.ok;
         if (!sent.ok) emailErrors.push(sent.error);
       }
-    } else if (resendKey && fromEmail) {
-      const sent = await sendEmail(resendKey, {
-          from: fromEmail,
+    } else if (resendKey) {
+      const sent = await sendEmail({
           to: order.customer.email,
-          ...(adminReplyEmail ? { reply_to: adminReplyEmail } : {}),
+          replyTo: adminReplyEmail,
           subject: `Pedido ${order.order_number} · ${statusLabel}`,
           html: renderOrderStatusEmailHtml(order, status, {
             orderUrl,
@@ -215,31 +187,37 @@ Deno.serve(async (req) => {
       if (!sent.ok) emailErrors.push(sent.error);
     }
 
-    // ─── Aviso ao admin de pedido novo (só na criação, não a cada mudança
-    // de status posterior) ────────────────────────────────────────────────
-    if (isNewOrder) {
-      const adminEmail = Deno.env.get("ORDER_NOTIFY_EMAIL") ?? "malatrasiww@gmail.com";
-      if (resendKey && fromEmail) {
-        const items = (order.order_items ?? []) as OrderItemRow[];
-        const itemsList = items
-          .map((item) => `${item.quantity} × ${item.product_name}`)
-          .join("<br />");
-        const sentAdmin = await sendEmail(resendKey, {
-            from: fromEmail,
-            to: adminEmail,
-            subject: `Novo pedido ${order.order_number} · ${currencyFmt.format(order.total)}`,
-            html: `
-              <div style="font-family:Inter,Arial,sans-serif;color:#1f1710;max-width:480px;margin:0 auto">
-                <h1 style="color:#1f1710;font-size:20px">Novo pedido recebido</h1>
-                <p style="font-size:15px">Pedido <strong>${order.order_number}</strong> · ${currencyFmt.format(order.total)}</p>
-                <p style="font-size:15px">Cliente: <strong>${order.customer.full_name}</strong> (${order.customer.email}, ${order.customer.phone})</p>
-                <p style="font-size:14px;color:#6b5f4f">${itemsList}</p>
-                <p style="font-size:14px;color:#6b5f4f">Pagamento: ${order.payment_method}</p>
-              </div>
-            `,
-        });
-        if (!sentAdmin.ok) emailErrors.push(`admin: ${sentAdmin.error}`);
-      }
+    // ─── Aviso à loja ───────────────────────────────────────────────────
+    // Venda paga online (Mercado Pago aprovado) ou pedido novo fora do
+    // Mercado Pago (combinado direto). Pedido criado e ainda não pago não
+    // gera e-mail — aparece só na central de notificações do painel.
+    const saleConfirmed = Boolean(paymentApproved);
+    const offlineNewOrder = Boolean(isNewOrder) && order.payment_method !== "mercadopago";
+    if (resendKey && (saleConfirmed || offlineNewOrder)) {
+      const items = (order.order_items ?? []) as OrderItemRow[];
+      const itemsList = items
+        .map((item) => `${item.quantity} × ${escapeHtml(item.product_name)}`)
+        .join("<br />");
+      const adminUrl = `${siteUrl}/admin/pedidos/${order.id}`;
+      const sentAdmin = await sendEmail({
+        to: adminTo,
+        replyTo: order.customer.email,
+        subject: saleConfirmed
+          ? `Venda confirmada ${order.order_number} · ${currencyFmt.format(order.total)}`
+          : `Novo pedido ${order.order_number} · ${currencyFmt.format(order.total)}`,
+        html: `
+          <div style="font-family:Inter,Arial,sans-serif;color:#1f1710;max-width:480px;margin:0 auto">
+            <h1 style="color:#1f1710;font-size:20px">${saleConfirmed ? "Venda confirmada — pagamento aprovado" : "Novo pedido recebido"}</h1>
+            <p style="font-size:15px">Pedido <strong>${order.order_number}</strong> · ${currencyFmt.format(order.total)}</p>
+            <p style="font-size:15px">Cliente: <strong>${escapeHtml(order.customer.full_name)}</strong> (${escapeHtml(order.customer.email)}, ${escapeHtml(order.customer.phone)})</p>
+            <p style="font-size:14px;color:#6b5f4f">${itemsList}</p>
+            <p style="font-size:14px;color:#6b5f4f">Entrega: ${escapeHtml(order.shipping_method_name ?? "a combinar")} · ${escapeHtml(order.shipping_city)}${order.shipping_region ? `/${escapeHtml(order.shipping_region)}` : ""}</p>
+            <p style="font-size:14px;color:#6b5f4f">Pagamento: ${saleConfirmed ? "aprovado no Mercado Pago" : escapeHtml(order.payment_method)}</p>
+            <p style="margin-top:20px"><a href="${adminUrl}" style="background:#b28d3e;color:#fff;text-decoration:none;padding:10px 18px;border-radius:999px;font-size:14px;font-weight:600">Abrir no painel</a></p>
+          </div>
+        `,
+      });
+      if (!sentAdmin.ok) emailErrors.push(`admin: ${sentAdmin.error}`);
     }
 
     // Marca a notificação no último evento deste status.
@@ -258,9 +236,7 @@ Deno.serve(async (req) => {
         .eq("id", lastEvent.id);
     }
 
-    if (!resendKey || !fromEmail) {
-      emailErrors.push("RESEND_API_KEY ou RESEND_FROM_EMAIL não configurados.");
-    }
+    if (!resendKey) emailErrors.push("RESEND_API_KEY não configurada.");
 
     return new Response(JSON.stringify({ notifiedEmail, ...(emailErrors.length ? { emailErrors } : {}) }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },

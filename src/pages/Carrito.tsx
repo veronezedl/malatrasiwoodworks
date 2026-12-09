@@ -27,7 +27,6 @@ import { fetchActiveProducts, fetchProductBySlug } from "@/lib/api/catalog";
 import { listActiveAddons } from "@/lib/api/addons";
 import { listActiveCombos } from "@/lib/api/combos";
 import {
-  createMercadoPagoPreference,
   createOrder,
   toOrderLines,
   uploadEngravingImage,
@@ -59,6 +58,7 @@ import { GuestCheckoutForm } from "@/components/GuestCheckoutForm";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { startOnlinePayment } from "@/lib/mercadopago";
 
 const currency = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -216,9 +216,13 @@ export function Carrito() {
   async function finishCheckout(order: DbOrder) {
     if (order.payment_method === "mercadopago") {
       try {
-        const { initPoint } = await createMercadoPagoPreference(order.id);
+        // Formulário do Mercado Pago dentro do site (/pagamento) ou, sem a
+        // Public Key configurada, a página do MP.
+        await startOnlinePayment(order, (to) => {
+          clearCart();
+          navigate(to);
+        });
         clearCart();
-        window.location.href = initPoint;
         return;
       } catch (err) {
         showToast(

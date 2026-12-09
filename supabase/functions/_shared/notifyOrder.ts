@@ -15,6 +15,7 @@ export function notifyOrderStatusInBackground(body: {
   status: string;
   isNewOrder?: boolean;
   awaitingPayment?: boolean;
+  paymentApproved?: boolean;
 }) {
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const promise = fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/notify-order-status`, {

@@ -1,11 +1,11 @@
 import * as React from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { startOnlinePayment } from "@/lib/mercadopago";
 import { ArrowLeft, CheckCircle2, Clock, MapPin, Package, PackageCheck, Truck, UserPlus, XCircle } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useSeo } from "@/hooks/use-seo";
 import { useToast } from "@/hooks/use-toast";
 import {
-  createMercadoPagoPreference,
   fetchPublicOrder,
   type PublicOrder,
 } from "@/lib/api/orders";
@@ -96,6 +96,7 @@ export function PedidoConfirmado() {
   const orderId = searchParams.get("order") ?? searchParams.get("external_reference");
   const preferenceId = searchParams.get("preference_id");
   const token = searchParams.get("t");
+  const navigate = useNavigate();
   const hasKey = !!(orderId && (token || preferenceId));
 
   const [order, setOrder] = React.useState<PublicOrder | null>(null);
@@ -129,8 +130,7 @@ export function PedidoConfirmado() {
     if (!order) return;
     setRetrying(true);
     try {
-      const { initPoint } = await createMercadoPagoPreference(order.id);
-      window.location.href = initPoint;
+      await startOnlinePayment({ id: order.id, public_token: token }, navigate);
     } catch (err) {
       showToast("Não foi possível abrir o pagamento", err instanceof Error ? err.message : undefined);
       setRetrying(false);

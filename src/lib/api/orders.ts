@@ -207,6 +207,8 @@ export interface PublicOrder {
   order_number: string;
   status: DbOrder["status"];
   payment_status: DbOrder["payment_status"];
+  payment_method?: DbOrder["payment_method"];
+  mp_status?: string | null;
   subtotal: number;
   shipping_cost: number;
   total: number;

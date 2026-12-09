@@ -3,6 +3,7 @@ import { Eye } from "lucide-react";
 import {
   convertQuoteToOrder,
   listQuoteRequests,
+  notifyQuoteReady,
   updateQuoteRequest,
 } from "@/lib/api/quotes";
 import {
@@ -85,6 +86,21 @@ function QuoteDetailDialog({
         quoted_price: quotedPrice ? Number(quotedPrice) : null,
         admin_notes: adminNotes || null,
       });
+      // Marcou "Orçamento enviado" com preço: avisa o cliente por e-mail.
+      if (status === "orcamento_enviado" && quote.status !== "orcamento_enviado" && quotedPrice) {
+        try {
+          await notifyQuoteReady(quote.id);
+          showToast("Orçamento atualizado", "O cliente recebeu o valor por e-mail.");
+        } catch (err) {
+          showToast(
+            "Orçamento salvo, mas o e-mail não saiu",
+            err instanceof Error ? err.message : undefined,
+          );
+        }
+        onSaved();
+        setOpen(false);
+        return;
+      }
       showToast("Orçamento atualizado");
       onSaved();
       setOpen(false);

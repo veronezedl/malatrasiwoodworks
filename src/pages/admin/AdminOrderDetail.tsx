@@ -446,7 +446,7 @@ export function AdminOrderDetail() {
             <Button
               size="sm"
               variant="outline"
-              className="mt-3 w-full"
+              className="mt-3 h-auto min-h-9 w-full whitespace-normal py-2 text-center leading-snug"
               onClick={handleResendEmail}
               disabled={resending || saving}
             >
@@ -456,7 +456,7 @@ export function AdminOrderDetail() {
               <Button
                 size="sm"
                 variant="ghost"
-                className="mt-2 w-full"
+                className="mt-2 h-auto min-h-9 w-full whitespace-normal py-2 text-center leading-snug"
                 onClick={handleCopyPaymentLink}
               >
                 Copiar link de pagamento para o cliente
@@ -464,7 +464,12 @@ export function AdminOrderDetail() {
             )}
             {resendError && (
               <p className="mt-2 break-words rounded-brand bg-accent/10 px-3 py-2 text-xs text-text">
-                Não foi enviado: {resendError}
+                Não foi enviado:{" "}
+                {/domain is not verified/i.test(resendError)
+                  ? "o domínio malatrasiwoodworks.com.br não está verificado na conta do Resend dessa chave. Verifique o domínio em resend.com/domains ou use uma chave da conta onde ele aparece como Verified."
+                  : /api key is invalid|invalid api key/i.test(resendError)
+                    ? "a chave do Resend (RESEND_API_KEY) é inválida."
+                    : resendError}
               </p>
             )}
           </div>

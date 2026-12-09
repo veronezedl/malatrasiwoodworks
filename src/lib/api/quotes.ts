@@ -151,6 +151,17 @@ export async function getQuoteRequest(id: string): Promise<QuoteWithCustomer | n
   return data as unknown as QuoteWithCustomer | null;
 }
 
+// "Seu orçamento está pronto": e-mail ao cliente com o preço definido.
+export async function notifyQuoteReady(quoteId: string): Promise<void> {
+  const { data, error } = await supabase.functions.invoke("notify-new-quote", {
+    body: { quoteId, event: "ready" },
+  });
+  if (error) throw error;
+  if (data?.emailErrors?.length || data?.notified === false) {
+    throw new Error(data?.emailErrors?.[0] ?? "O e-mail não foi enviado.");
+  }
+}
+
 export async function updateQuoteRequest(
   id: string,
   input: Partial<{

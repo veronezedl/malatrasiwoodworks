@@ -1,8 +1,8 @@
 import * as React from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, CreditCard, LifeBuoy } from "lucide-react";
+import { startOnlinePayment } from "@/lib/mercadopago";
 import {
-  createMercadoPagoPreference,
   getOrder,
   getOrderItems,
   getOrderStatusHistory,
@@ -48,8 +48,7 @@ export function CuentaPedidoDetail() {
     if (!order) return;
     setPaying(true);
     try {
-      const { initPoint } = await createMercadoPagoPreference(order.id);
-      window.location.href = initPoint;
+      await startOnlinePayment(order, navigate);
     } catch (err) {
       showToast("Não foi possível abrir o pagamento", err instanceof Error ? err.message : undefined);
       setPaying(false);

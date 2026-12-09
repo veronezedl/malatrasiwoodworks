@@ -22,6 +22,13 @@ import {
   markAllAdminNotificationsRead,
   type AdminNotification,
 } from "@/lib/api/adminNotifications";
+import {
+  disablePush,
+  enablePush,
+  sendTestPush,
+  syncPushSubscription,
+  type PushState,
+} from "@/lib/adminPush";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -56,15 +63,10 @@ function playChime() {
   }
 }
 
-function browserNotificationsSupported() {
-  return typeof window !== "undefined" && "Notification" in window;
-}
-
 // Estado da central: lista, não lidas e a inscrição Realtime. Deve ser
 // usado uma única vez (no AdminLayout) — dois subscribe() no mesmo canal
 // derrubam o app.
 export function useAdminNotifications() {
-  const navigate = useNavigate();
   const { showToast } = useToast();
   const [items, setItems] = React.useState<AdminNotification[]>([]);
   const [unread, setUnread] = React.useState(0);
@@ -72,14 +74,12 @@ export function useAdminNotifications() {
   const [soundOn, setSoundOn] = React.useState(
     () => typeof window === "undefined" || window.localStorage.getItem(SOUND_KEY) !== "off",
   );
-  const [permission, setPermission] = React.useState<NotificationPermission | "unsupported">(() =>
-    browserNotificationsSupported() ? Notification.permission : "unsupported",
-  );
+  // Push deste aparelho: chega mesmo com o painel fechado ou a tela apagada.
+  const [push, setPush] = React.useState<PushState | "loading">("loading");
+  const [pushBusy, setPushBusy] = React.useState(false);
 
   const soundRef = React.useRef(soundOn);
   soundRef.current = soundOn;
-  const navigateRef = React.useRef(navigate);
-  navigateRef.current = navigate;
   const toastRef = React.useRef(showToast);
   toastRef.current = showToast;
 
@@ -99,29 +99,17 @@ export function useAdminNotifications() {
   }, []);
 
   React.useEffect(() => {
+    syncPushSubscription().then(setPush);
+  }, []);
+
+  React.useEffect(() => {
     load();
 
     function alertNew(n: AdminNotification) {
       toastRef.current(n.title, n.body ?? undefined);
       if (soundRef.current) playChime();
-      // Aviso do sistema quando o painel está em outra aba/janela.
-      if (browserNotificationsSupported() && Notification.permission === "granted" && document.hidden) {
-        try {
-          const notification = new Notification(n.title, {
-            body: n.body ?? undefined,
-            icon: "/icon-192.png",
-            tag: n.id,
-          });
-          notification.onclick = () => {
-            window.focus();
-            if (n.link) navigateRef.current(n.link);
-            markAdminNotificationRead(n.id);
-            notification.close();
-          };
-        } catch {
-          // alguns navegadores móveis só permitem via service worker
-        }
-      }
+      // O aviso do sistema (painel em outra aba, celular bloqueado) vem
+      // pelo push — ver lib/adminPush.ts e a função admin-push.
     }
 
     const channel = supabase
@@ -179,28 +167,59 @@ export function useAdminNotifications() {
     });
   }, []);
 
-  const requestBrowserAlerts = React.useCallback(async () => {
-    if (!browserNotificationsSupported()) return;
-    const result = await Notification.requestPermission();
-    setPermission(result);
-    if (result === "granted") {
-      new Notification("Alertas ativados", {
-        body: "Você vai receber os avisos da loja mesmo com o painel em outra aba.",
-        icon: "/icon-192.png",
-      });
+  const runPush = React.useCallback(async (action: () => Promise<PushState | void>, fail: string) => {
+    setPushBusy(true);
+    try {
+      const next = await action();
+      if (next) setPush(next);
+    } catch (err) {
+      toastRef.current(fail, err instanceof Error ? err.message : undefined);
+    } finally {
+      setPushBusy(false);
     }
   }, []);
+
+  const turnOnPush = React.useCallback(
+    () =>
+      runPush(async () => {
+        const next = await enablePush();
+        // Confirma na hora, pelo mesmo caminho dos avisos de verdade.
+        if (next === "on") await sendTestPush().catch(() => 0);
+        return next;
+      }, "Não foi possível ativar as notificações"),
+    [runPush],
+  );
+  const turnOffPush = React.useCallback(
+    () => runPush(disablePush, "Não foi possível desativar"),
+    [runPush],
+  );
+  const testPush = React.useCallback(
+    () =>
+      runPush(async () => {
+        const sent = await sendTestPush();
+        toastRef.current(
+          sent > 0 ? "Teste enviado" : "Nenhum aparelho recebeu",
+          sent > 0
+            ? "A notificação deve aparecer em instantes neste aparelho."
+            : "Desative e ative de novo as notificações neste aparelho.",
+        );
+      }, "Não foi possível enviar o teste"),
+    [runPush],
+  );
 
   return {
     items,
     unread,
     loaded,
     soundOn,
-    permission,
+    push,
+    pushBusy,
     markRead,
     markAllRead,
     toggleSound,
-    requestBrowserAlerts,
+    turnOnPush,
+    turnOffPush,
+    testPush,
   };
 }
 
@@ -211,6 +230,7 @@ const KIND_STYLE: Record<string, { icon: React.ElementType; className: string }>
   payment_paid: { icon: CircleDollarSign, className: "bg-success/15 text-success" },
   payment_failed: { icon: CircleX, className: "bg-accent/15 text-accent" },
   quote_new: { icon: Ruler, className: "bg-amber-100 text-amber-700" },
+  quote_updated: { icon: Ruler, className: "bg-amber-100 text-amber-700" },
   support_new: { icon: MessageSquare, className: "bg-sky-100 text-sky-700" },
   review_new: { icon: Star, className: "bg-amber-100 text-amber-600" },
   customer_new: { icon: UserPlus, className: "bg-violet-100 text-violet-700" },
@@ -249,7 +269,7 @@ export function AdminNotificationBell({
   const navigate = useNavigate();
   const [open, setOpen] = React.useState(false);
   useMinuteTick(open);
-  const { items, unread, loaded, soundOn, permission } = center;
+  const { items, unread, loaded, soundOn, push, pushBusy } = center;
 
   function openItem(n: AdminNotification) {
     if (!n.read_at) center.markRead(n.id);
@@ -308,27 +328,7 @@ export function AdminNotificationBell({
           </div>
         </SheetHeader>
 
-        {permission === "default" && (
-          <div className="mx-5 mt-4 rounded-brand bg-primary/5 px-4 py-3 text-sm">
-            <p className="font-medium text-primary">Receber avisos mesmo em outra aba?</p>
-            <p className="mt-0.5 text-xs text-text-muted">
-              Com o painel aberto no navegador, cada pedido novo aparece como alerta do sistema.
-            </p>
-            <button
-              type="button"
-              onClick={center.requestBrowserAlerts}
-              className="mt-2 rounded-brand bg-primary px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary/90"
-            >
-              Ativar alertas do navegador
-            </button>
-          </div>
-        )}
-        {permission === "denied" && (
-          <p className="mx-5 mt-4 rounded-brand bg-bg-muted px-4 py-2 text-xs text-text-muted">
-            Os alertas do navegador estão bloqueados. Libere em Configurações do site (ícone de
-            cadeado na barra de endereço) para recebê-los em outra aba.
-          </p>
-        )}
+        <PushPanel push={push} busy={pushBusy} center={center} />
 
         <div className="flex-1 overflow-y-auto px-2 py-2">
           {!loaded ? (
@@ -396,5 +396,65 @@ export function AdminNotificationBell({
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+// Ativação do push neste aparelho (celular ou computador).
+function PushPanel({
+  push,
+  busy,
+  center,
+}: {
+  push: PushState | "loading";
+  busy: boolean;
+  center: AdminNotificationCenter;
+}) {
+  if (push === "loading" || push === "unsupported") return null;
+  const box = "mx-5 mt-4 rounded-brand px-4 py-3 text-sm";
+  const action =
+    "rounded-brand px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50";
+
+  if (push === "on") {
+    return (
+      <div className={cn(box, "flex flex-wrap items-center gap-x-3 gap-y-2 bg-success/10")}>
+        <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs font-medium text-success">
+          <BellRing className="size-3.5 shrink-0" /> Notificações ativas neste aparelho
+        </span>
+        <button type="button" onClick={center.testPush} disabled={busy} className={cn(action, "bg-white text-primary hover:bg-bg-muted")}>
+          Enviar teste
+        </button>
+        <button type="button" onClick={center.turnOffPush} disabled={busy} className="text-xs font-medium text-text-muted underline hover:text-primary disabled:opacity-50">
+          Desativar
+        </button>
+      </div>
+    );
+  }
+  if (push === "denied") {
+    return (
+      <p className={cn(box, "bg-bg-muted text-xs text-text-muted")}>
+        As notificações deste site estão bloqueadas neste aparelho. Libere em Configurações do
+        site (ícone ao lado do endereço) → Notificações → Permitir, e abra o painel de novo.
+      </p>
+    );
+  }
+  if (push === "ios-install") {
+    return (
+      <p className={cn(box, "bg-primary/5 text-xs text-text-muted")}>
+        No iPhone, as notificações só funcionam com o painel instalado: toque em Compartilhar →
+        <strong> Adicionar à Tela de Início</strong>, abra o painel pelo ícone e ative aqui.
+      </p>
+    );
+  }
+  return (
+    <div className={cn(box, "bg-primary/5")}>
+      <p className="font-medium text-primary">Receber avisos neste aparelho?</p>
+      <p className="mt-0.5 text-xs text-text-muted">
+        Pedidos, pagamentos e mensagens chegam como notificação, mesmo com o painel fechado ou o
+        celular bloqueado.
+      </p>
+      <button type="button" onClick={center.turnOnPush} disabled={busy} className={cn(action, "mt-2 bg-primary text-white hover:bg-primary/90")}>
+        {busy ? "Ativando..." : "Ativar notificações"}
+      </button>
+    </div>
   );
 }

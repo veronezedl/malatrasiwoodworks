@@ -9,11 +9,19 @@ import {
   ShoppingBag,
   UserCircle,
   Ruler,
+  Menu,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { fetchMyCustomer } from "@/lib/api/customers";
 import { Button } from "@/components/ui/button";
 import { PageTransition } from "@/components/PageTransition";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 import type { DbCustomer } from "@/types/database";
 
 export interface CuentaContext {
@@ -33,6 +41,7 @@ const NAV = [
 export function CuentaLayout() {
   const { session, role, loading, signOut } = useAuth();
   const location = useLocation();
+  const [menuOpen, setMenuOpen] = React.useState(false);
   const [customer, setCustomer] = React.useState<DbCustomer | null>(null);
   const [loadedForUserId, setLoadedForUserId] = React.useState<string | null>(null);
   const userId = session?.user.id ?? null;
@@ -110,15 +119,55 @@ export function CuentaLayout() {
               </p>
               <p className="truncate text-xs text-text-muted">{customer.email}</p>
             </div>
-            {/* No celular as abas rolam para o lado e o "Sair" do fim some. */}
-            <button
-              type="button"
-              onClick={() => signOut()}
-              className="ml-auto flex shrink-0 items-center gap-1.5 rounded-brand px-2 py-1.5 text-xs font-medium text-text-muted hover:bg-bg-muted hover:text-accent lg:hidden"
-            >
-              <LogOut className="size-4" />
-              Sair
-            </button>
+            {/* No celular a navegação vira um menu sanduíche. */}
+            <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+              <SheetTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="ml-auto shrink-0 lg:hidden"
+                  aria-label="Abrir menu da conta"
+                >
+                  <Menu />
+                </Button>
+              </SheetTrigger>
+              <SheetContent>
+                <SheetHeader>
+                  <SheetTitle>Minha conta</SheetTitle>
+                </SheetHeader>
+                <nav className="mt-4 flex flex-col gap-1">
+                  {NAV.map(({ to, label, icon: Icon, end }) => (
+                    <NavLink
+                      key={to}
+                      to={to}
+                      end={end}
+                      onClick={() => setMenuOpen(false)}
+                      className={({ isActive }) =>
+                        `flex items-center gap-3 rounded-brand px-3 py-3 text-sm font-medium transition-colors ${
+                          isActive
+                            ? "bg-primary text-white"
+                            : "text-text-muted hover:bg-bg-muted hover:text-primary"
+                        }`
+                      }
+                    >
+                      <Icon className="size-4" />
+                      {label}
+                    </NavLink>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      signOut();
+                    }}
+                    className="mt-3 flex items-center gap-3 rounded-brand border-t border-black/10 px-3 py-3 pt-4 text-sm font-medium text-text-muted hover:text-accent"
+                  >
+                    <LogOut className="size-4" />
+                    Sair
+                  </button>
+                </nav>
+              </SheetContent>
+            </Sheet>
           </div>
 
           <Button asChild variant="accent" className="mt-4 w-full">
@@ -128,7 +177,7 @@ export function CuentaLayout() {
             </Link>
           </Button>
 
-          <nav className="mt-4 flex flex-row gap-1 overflow-x-auto lg:flex-col lg:overflow-visible">
+          <nav className="mt-4 hidden flex-col gap-1 lg:flex">
             {NAV.map(({ to, label, icon: Icon, end }) => (
               <NavLink
                 key={to}
@@ -149,7 +198,7 @@ export function CuentaLayout() {
             <button
               type="button"
               onClick={() => signOut()}
-              className="hidden items-center gap-3 whitespace-nowrap lg:flex rounded-brand px-3 py-2.5 text-sm font-medium text-text-muted hover:bg-bg-muted hover:text-accent"
+              className="flex items-center gap-3 whitespace-nowrap rounded-brand px-3 py-2.5 text-sm font-medium text-text-muted hover:bg-bg-muted hover:text-accent"
             >
               <LogOut className="size-4" />
               Sair

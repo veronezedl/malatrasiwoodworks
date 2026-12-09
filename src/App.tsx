@@ -29,6 +29,7 @@ import { CuentaPerfil } from "@/pages/cuenta/CuentaPerfil";
 import { CuentaPedidos } from "@/pages/cuenta/CuentaPedidos";
 import { CuentaPedidoDetail } from "@/pages/cuenta/CuentaPedidoDetail";
 import { CuentaOrcamentos } from "@/pages/cuenta/CuentaOrcamentos";
+import { CuentaOrcamentoDetail } from "@/pages/cuenta/CuentaOrcamentoDetail";
 import { CuentaSoporte } from "@/pages/cuenta/CuentaSoporte";
 import { CuentaValoraciones } from "@/pages/cuenta/CuentaValoraciones";
 import { AdminLogin } from "@/pages/admin/AdminLogin";
@@ -82,6 +83,7 @@ function App() {
                 <Route path="pedidos" element={<CuentaPedidos />} />
                 <Route path="pedidos/:id" element={<CuentaPedidoDetail />} />
                 <Route path="orcamentos" element={<CuentaOrcamentos />} />
+                <Route path="orcamentos/:id" element={<CuentaOrcamentoDetail />} />
                 <Route path="suporte" element={<CuentaSoporte />} />
                 <Route path="avaliacoes" element={<CuentaValoraciones />} />
               </Route>

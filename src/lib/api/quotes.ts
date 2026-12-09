@@ -20,6 +20,59 @@ export async function listMyQuoteRequests(): Promise<DbQuoteRequest[]> {
   return data ?? [];
 }
 
+export async function getMyQuoteRequest(id: string): Promise<DbQuoteRequest | null> {
+  const { data, error } = await supabase
+    .from("quote_requests")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+// O cliente só consegue alterar enquanto o status é "novo" (policy + gatilho
+// no banco, migração 0021); depois disso o pedido fica travado.
+export async function updateMyQuoteRequest(
+  id: string,
+  params: {
+    description: string;
+    woodType: string | null;
+    dimensions: string | null;
+    referenceImageUrl: string | null;
+    productType: string | null;
+    widthCm: number | null;
+    lengthCm: number | null;
+    heightCm: number | null;
+    handleModelId: string | null;
+    estimatedPrice: number | null;
+  },
+): Promise<DbQuoteRequest> {
+  const { data, error } = await supabase
+    .from("quote_requests")
+    .update({
+      description: params.description,
+      wood_type: params.woodType,
+      dimensions: params.dimensions,
+      reference_image_url: params.referenceImageUrl,
+      product_type: params.productType,
+      width_cm: params.widthCm,
+      length_cm: params.lengthCm,
+      height_cm: params.heightCm,
+      handle_model_id: params.handleModelId,
+      estimated_price: params.estimatedPrice,
+    })
+    .eq("id", id)
+    .select()
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) {
+    throw new Error(
+      "Este pedido já está em análise e não pode mais ser alterado. Fale com a gente se precisar mudar algo.",
+    );
+  }
+  return data;
+}
+
 export async function createQuoteRequest(params: {
   customerId: string;
   description: string;

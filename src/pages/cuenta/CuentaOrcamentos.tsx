@@ -62,7 +62,11 @@ export function CuentaOrcamentos() {
       ) : (
         <div className="mt-4 divide-y divide-black/10 rounded-brand border border-black/10 bg-white">
           {quotes.map((quote) => (
-            <div key={quote.id} className="p-4 text-sm">
+            <Link
+              key={quote.id}
+              to={`/conta/orcamentos/${quote.id}`}
+              className="block p-4 text-sm transition-colors hover:bg-bg-muted/50"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-semibold text-primary">
                   {quote.description.length > 80
@@ -88,7 +92,10 @@ export function CuentaOrcamentos() {
                   {quote.admin_notes}
                 </p>
               )}
-            </div>
+              <p className="mt-2 text-xs font-medium text-accent">
+                {quote.status === "novo" ? "Abrir e editar →" : "Abrir detalhes →"}
+              </p>
+            </Link>
           ))}
         </div>
       )}

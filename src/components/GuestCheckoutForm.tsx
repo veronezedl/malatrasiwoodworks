@@ -12,9 +12,12 @@ import {
   type CustomerFormErrors,
   type CustomerFormValues,
 } from "@/lib/customerForm";
-import { AddressFields, ContactFields, FormSection } from "@/components/CustomerFields";
+import { AddressFields, ContactFields } from "@/components/CustomerFields";
 import { useCustomerPrefill } from "@/hooks/use-customer-prefill";
-import { Button } from "@/components/ui/button";
+
+// Checkout sem cadastro dividido em etapas: "Seus dados" (contato) e
+// "Entrega" (endereço). O estado fica neste hook, no carrinho, para as
+// etapas compartilharem o mesmo formulário e o mesmo rascunho.
 
 // Mapeia cada campo do formulário para a coluna real de customers, usado
 // pelo autosave (ver saveGuestDraft em lib/api/guestCheckout.ts).
@@ -32,7 +35,19 @@ const FIELD_KEY_MAP: Record<keyof CustomerFormValues, keyof GuestCustomerInput> 
   region: "region",
 };
 
-const ADDRESS_KEYS: (keyof CustomerFormValues)[] = [
+export const CONTACT_KEYS: (keyof CustomerFormValues)[] = ["email", "cpfCnpj", "fullName", "phone"];
+export const ADDRESS_FORM_KEYS: (keyof CustomerFormValues)[] = [
+  "postalCode",
+  "addressLine1",
+  "number",
+  "addressLine2",
+  "neighborhood",
+  "city",
+  "region",
+];
+
+// Campos que o CEP preenche (apagados quando o CEP do carrinho é outro).
+const CEP_FILLED_KEYS: (keyof CustomerFormValues)[] = [
   "addressLine1",
   "number",
   "addressLine2",
@@ -46,42 +61,32 @@ const ADDRESS_KEYS: (keyof CustomerFormValues)[] = [
 // localStorage.
 const DRAFT_STORAGE_KEY = "mww-guest-checkout-draft-id";
 
-interface GuestCheckoutFormProps {
-  idPrefix?: string;
-  // CEP já informado no carrinho (pré-preenche e busca o endereço).
-  initialPostalCode?: string;
-  onLoginClick?: () => void;
-  onSubmit: (customer: GuestCustomerInput, draftCustomerId: string | null) => Promise<void>;
-}
-
-// Monta o estado inicial: dados lembrados da última compra neste aparelho
-// e, se o cliente digitou outro CEP no carrinho, o endereço desse CEP.
+// Estado inicial: dados lembrados da última compra neste aparelho e, se o
+// cliente já digitou outro CEP no carrinho, o endereço desse CEP.
 function buildInitialState(initialPostalCode?: string) {
   const values = initialCustomerForm();
   const cartCep = (initialPostalCode ?? "").replace(/\D/g, "");
-  let lookup = values.postalCode.replace(/\D/g, "").length === 8 && !values.addressLine1;
   if (cartCep.length === 8 && cartCep !== values.postalCode.replace(/\D/g, "")) {
     values.postalCode = initialPostalCode!;
-    for (const key of ADDRESS_KEYS) values[key] = "";
-    lookup = true;
+    for (const key of CEP_FILLED_KEYS) values[key] = "";
   }
-  return { values, lookup };
+  return values;
 }
 
-export function GuestCheckoutForm({
-  idPrefix = "guest",
-  initialPostalCode,
-  onLoginClick,
-  onSubmit,
-}: GuestCheckoutFormProps) {
-  const [initial] = React.useState(() => buildInitialState(initialPostalCode));
-  const [form, setForm] = React.useState<CustomerFormValues>(initial.values);
+function pickErrors(errors: CustomerFormErrors, keys: (keyof CustomerFormValues)[]) {
+  const picked: CustomerFormErrors = {};
+  for (const key of keys) if (errors[key]) picked[key] = errors[key];
+  return picked;
+}
+
+export function useGuestCheckout({ initialPostalCode }: { initialPostalCode?: string }) {
+  const [form, setForm] = React.useState<CustomerFormValues>(() =>
+    buildInitialState(initialPostalCode),
+  );
   const [remembered, setRemembered] = React.useState(() => !!loadSavedCustomer()?.fullName);
   const [marketingOptIn, setMarketingOptIn] = React.useState(false);
   const [errors, setErrors] = React.useState<CustomerFormErrors>({});
-  const [submitting, setSubmitting] = React.useState(false);
-  const [formError, setFormError] = React.useState<string | null>(null);
-  const [formKey, setFormKey] = React.useState(0);
+  const [addressKey, setAddressKey] = React.useState(0);
   const draftIdRef = React.useRef<string | null>(
     typeof window !== "undefined" ? window.sessionStorage.getItem(DRAFT_STORAGE_KEY) : null,
   );
@@ -112,12 +117,18 @@ export function GuestCheckoutForm({
     });
   }
 
+  function handleBlur(key: keyof CustomerFormValues) {
+    const value = form[key];
+    if (!value.trim()) return;
+    autosave({ [key]: value });
+  }
+
   // Com e-mail + CPF válidos, completa o que falta com os dados de um
   // pedido anterior feito sem conta (só preenche campos vazios).
   const formRef = React.useRef(form);
   formRef.current = form;
   const [prefilled, setPrefilled] = React.useState(false);
-  const { searching: searchingPrefill } = useCustomerPrefill({
+  const prefill = useCustomerPrefill({
     email: form.email,
     cpfCnpj: form.cpfCnpj,
     excludeId: () => draftIdRef.current,
@@ -129,81 +140,111 @@ export function GuestCheckoutForm({
       autosave(patch);
     },
   });
-  const cpfHint = searchingPrefill
-    ? "Procurando um pedido anterior..."
-    : prefilled
-      ? "Trouxemos os dados do seu pedido anterior. Confira abaixo."
-      : undefined;
 
-  function handleBlur(key: keyof CustomerFormValues) {
-    const value = form[key];
-    if (!value.trim()) return;
-    autosave({ [key]: value });
-  }
-
-  function handleForget() {
+  function forget(postalCode: string) {
     clearSavedCustomer();
     setRemembered(false);
-    setForm({ ...emptyCustomerForm, postalCode: initialPostalCode ?? "" });
+    setPrefilled(false);
+    setForm({ ...emptyCustomerForm, postalCode });
     setErrors({});
-    // Remonta os campos para refazer a busca do CEP do carrinho.
-    setFormKey((k) => k + 1);
+    setAddressKey((k) => k + 1);
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setFormError(null);
-    const nextErrors = validateCustomerForm(form);
-    setErrors(nextErrors);
-    const firstError = Object.keys(nextErrors)[0];
-    if (firstError) {
-      document.getElementById(`${idPrefix}-${firstError}`)?.focus();
-      return;
-    }
+  // Valida só os campos de uma etapa; devolve o primeiro campo com erro.
+  function validate(keys: (keyof CustomerFormValues)[]): keyof CustomerFormValues | null {
+    const stepErrors = pickErrors(validateCustomerForm(form), keys);
+    setErrors((e) => {
+      const next = { ...e };
+      for (const key of keys) delete next[key];
+      return { ...next, ...stepErrors };
+    });
+    return (keys.find((k) => stepErrors[k]) ?? null) as keyof CustomerFormValues | null;
+  }
 
-    // Lembra os dados antes de sair para o Mercado Pago: na próxima compra
-    // (ou ao criar a conta) o cliente não digita tudo de novo.
+  function contactValid() {
+    return Object.keys(pickErrors(validateCustomerForm(form), CONTACT_KEYS)).length === 0;
+  }
+
+  // Dados no formato do guest-checkout-order (e lembrados neste aparelho).
+  function toInput(): GuestCustomerInput {
     saveCustomerLocally(form);
-
-    setSubmitting(true);
-    try {
-      const row = toCustomerRow(form, marketingOptIn);
-      await onSubmit(
-        {
-          ...row,
-          email: form.email.trim(),
-          cpf_cnpj: row.cpf_cnpj ?? undefined,
-          address_line2: row.address_line2 ?? undefined,
-          region: row.region ?? undefined,
-        },
-        draftIdRef.current,
-      );
-      // O pedido já nasceu com esses dados — um rascunho novo (se reabrir o
-      // checkout na mesma aba) não deve reaproveitar este cliente.
-      persistDraftId(null);
-    } catch (err) {
-      setFormError(
-        err instanceof Error ? err.message : "Não foi possível concluir o pedido. Tente novamente.",
-      );
-    } finally {
-      setSubmitting(false);
-    }
+    const row = toCustomerRow(form, marketingOptIn);
+    return {
+      ...row,
+      email: form.email.trim(),
+      cpf_cnpj: row.cpf_cnpj ?? undefined,
+      address_line2: row.address_line2 ?? undefined,
+      region: row.region ?? undefined,
+    };
   }
+
+  return {
+    form,
+    errors,
+    remembered,
+    prefilled,
+    prefillSearching: prefill.searching,
+    emailHasAccount: prefill.hasAccount,
+    marketingOptIn,
+    setMarketingOptIn,
+    addressKey,
+    // O endereço aparece já completo a partir do CEP, se só ele estiver lá.
+    lookupOnMount: form.postalCode.replace(/\D/g, "").length === 8 && !form.addressLine1.trim(),
+    handleChange,
+    handleBlur,
+    autosave,
+    forget,
+    validate,
+    contactValid,
+    toInput,
+    draftId: () => draftIdRef.current,
+    // O pedido já nasceu com esses dados: um rascunho novo (se o cliente
+    // voltar ao carrinho na mesma aba) não deve reaproveitar este cliente.
+    resetDraft: () => persistDraftId(null),
+  };
+}
+
+export type GuestCheckout = ReturnType<typeof useGuestCheckout>;
+
+export function GuestContactSection({
+  guest,
+  idPrefix,
+  onLoginClick,
+  onForget,
+}: {
+  guest: GuestCheckout;
+  idPrefix: string;
+  onLoginClick: () => void;
+  onForget: () => void;
+}) {
+  const cpfHint = guest.prefillSearching ? (
+    "Procurando um pedido anterior..."
+  ) : guest.prefilled ? (
+    "Trouxemos os dados do seu pedido anterior. Confira abaixo."
+  ) : guest.emailHasAccount ? (
+    <span className="text-text">
+      Este e-mail já tem conta na loja.{" "}
+      <button type="button" onClick={onLoginClick} className="font-semibold text-accent underline">
+        Entre para usar seus dados salvos
+      </button>
+    </span>
+  ) : undefined;
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-4" key={formKey}>
-      {formError && (
-        <div className="rounded-brand bg-accent/10 px-4 py-3 text-sm font-medium text-accent">
-          {formError}
-        </div>
-      )}
+    <div className="space-y-4">
+      <p className="rounded-brand bg-bg-muted px-4 py-3 text-sm text-text-muted">
+        Compre sem criar senha.{" "}
+        <button type="button" onClick={onLoginClick} className="font-semibold text-accent underline">
+          Já tenho conta
+        </button>
+      </p>
 
-      {remembered && (
+      {guest.remembered && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-brand bg-success/10 px-4 py-3 text-sm text-text">
           <span>Preenchemos com os dados da sua última compra. Confira antes de seguir.</span>
           <button
             type="button"
-            onClick={handleForget}
+            onClick={onForget}
             className="text-xs font-medium text-text-muted underline hover:text-accent"
           >
             Não é você? Limpar
@@ -211,57 +252,52 @@ export function GuestCheckoutForm({
         </div>
       )}
 
-      <FormSection step={1} title="Seus dados" description="Para enviarmos a confirmação e falarmos com você sobre o pedido.">
+      <div className="grid grid-cols-6 gap-x-3 gap-y-4 sm:gap-x-4">
         <ContactFields
           idPrefix={idPrefix}
-          values={form}
-          errors={errors}
-          onChange={handleChange}
-          onBlur={handleBlur}
+          values={guest.form}
+          errors={guest.errors}
+          onChange={guest.handleChange}
+          onBlur={guest.handleBlur}
           cpfHint={cpfHint}
         />
-      </FormSection>
+      </div>
 
-      <FormSection step={2} title="Endereço de entrega" description="Digite o CEP que completamos o resto.">
-        <AddressFields
-          idPrefix={idPrefix}
-          values={form}
-          errors={errors}
-          onChange={handleChange}
-          onBlur={handleBlur}
-          onAutofill={autosave}
-          lookupOnMount={initial.lookup || formKey > 0}
-        />
-      </FormSection>
+      <p className="text-xs text-text-muted">
+        Enviamos a confirmação e cada atualização do pedido para este e-mail e WhatsApp.
+      </p>
 
-      <label className="flex items-start gap-2 px-1 text-xs text-text-muted">
+      <label className="flex items-start gap-2 text-xs text-text-muted">
         <input
           type="checkbox"
           className="mt-0.5 size-4 accent-accent"
-          checked={marketingOptIn}
-          onChange={(e) => setMarketingOptIn(e.target.checked)}
+          checked={guest.marketingOptIn}
+          onChange={(e) => guest.setMarketingOptIn(e.target.checked)}
         />
-        Quero receber ofertas e novidades da Malatrasi WoodWorks por email.
+        Quero receber ofertas e novidades da Malatrasi WoodWorks por e-mail.
       </label>
+    </div>
+  );
+}
 
-      <div>
-        <Button type="submit" variant="accent" size="lg" className="w-full" disabled={submitting}>
-          {submitting ? "Processando..." : "Ir para o pagamento"}
-        </Button>
-        <p className="mt-2 text-center text-xs text-text-muted">
-          <span className="text-accent">*</span> Campos obrigatórios · Você escolhe Pix, cartão ou
-          boleto na próxima etapa, no Mercado Pago.
-        </p>
-      </div>
-
-      {onLoginClick && (
-        <p className="text-center text-sm text-text-muted">
-          Já tem conta?{" "}
-          <button type="button" onClick={onLoginClick} className="font-medium text-accent hover:underline">
-            Entrar
-          </button>
-        </p>
-      )}
-    </form>
+export function GuestAddressSection({
+  guest,
+  idPrefix,
+}: {
+  guest: GuestCheckout;
+  idPrefix: string;
+}) {
+  return (
+    <div key={guest.addressKey} className="grid grid-cols-6 gap-x-3 gap-y-4 sm:gap-x-4">
+      <AddressFields
+        idPrefix={idPrefix}
+        values={guest.form}
+        errors={guest.errors}
+        onChange={guest.handleChange}
+        onBlur={guest.handleBlur}
+        onAutofill={guest.autosave}
+        lookupOnMount={guest.lookupOnMount}
+      />
+    </div>
   );
 }

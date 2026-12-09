@@ -12,6 +12,7 @@ import {
 } from "@/lib/mercadopago";
 import { useSeo } from "@/hooks/use-seo";
 import { Button } from "@/components/ui/button";
+import { CheckoutProgress } from "@/components/CheckoutProgress";
 
 const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -188,9 +189,9 @@ export function Pagamento() {
   );
 
   return (
-    <section className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
-      <h1 className="font-heading text-3xl font-bold text-primary">Pagamento</h1>
-      <p className="mt-1 text-sm text-text-muted">Escolha Pix, cartão ou boleto e conclua aqui mesmo.</p>
+    <section className="mx-auto max-w-5xl px-4 pb-14 pt-8 sm:px-6 sm:pt-12">
+      <CheckoutProgress current="pagamento" />
+      <p className="mt-4 text-sm text-text-muted">Escolha Pix, cartão ou boleto e conclua aqui mesmo.</p>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_320px]">
         <div className="min-w-0">

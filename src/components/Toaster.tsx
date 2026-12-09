@@ -5,7 +5,7 @@ export function Toaster() {
   const { toasts, dismissToast } = useToast();
 
   return (
-    <div className="pointer-events-none fixed inset-x-4 bottom-4 z-[100] flex flex-col items-end gap-2 sm:inset-x-auto sm:right-6 sm:bottom-6">
+    <div className="pointer-events-none fixed inset-x-4 bottom-[calc(1rem+var(--cartbar-h,0px))] z-[100] flex flex-col items-end gap-2 sm:inset-x-auto sm:right-6 sm:bottom-6">
       {toasts.map((toast) => (
         <div
           key={toast.id}

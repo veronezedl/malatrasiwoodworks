@@ -177,14 +177,17 @@ export async function fetchCustomerPrefill(
   email: string,
   cpfCnpj: string,
   excludeId?: string | null,
-): Promise<PrefillCustomer | null> {
+): Promise<{ customer: PrefillCustomer | null; hasAccount: boolean }> {
   try {
     const { data, error } = await supabase.functions.invoke("customer-prefill", {
       body: { email, cpfCnpj, excludeId: excludeId ?? undefined },
     });
-    if (error || !data?.found) return null;
-    return data.customer as PrefillCustomer;
+    if (error) return { customer: null, hasAccount: false };
+    return {
+      customer: data?.found ? (data.customer as PrefillCustomer) : null,
+      hasAccount: Boolean(data?.hasAccount),
+    };
   } catch {
-    return null;
+    return { customer: null, hasAccount: false };
   }
 }

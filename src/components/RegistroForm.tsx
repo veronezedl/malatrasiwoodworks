@@ -80,7 +80,7 @@ export function RegistroForm({
   const formRef = React.useRef(form);
   formRef.current = form;
   const [prefilled, setPrefilled] = React.useState(false);
-  const { searching: searchingPrefill } = useCustomerPrefill({
+  const { searching: searchingPrefill, hasAccount: emailHasAccount } = useCustomerPrefill({
     email: form.email,
     cpfCnpj: form.cpfCnpj,
     onFound: (found) => {
@@ -90,11 +90,22 @@ export function RegistroForm({
       setPrefilled(true);
     },
   });
-  const cpfHint = searchingPrefill
-    ? "Procurando um pedido anterior..."
-    : prefilled
-      ? "Trouxemos os dados do seu pedido anterior. Confira abaixo."
-      : undefined;
+  const cpfHint = searchingPrefill ? (
+    "Procurando um pedido anterior..."
+  ) : prefilled ? (
+    "Trouxemos os dados do seu pedido anterior. Confira abaixo."
+  ) : emailHasAccount ? (
+    <span className="text-text">
+      Este e-mail já tem conta na loja.{" "}
+      {onLoginClick ? (
+        <button type="button" onClick={onLoginClick} className="font-semibold text-accent underline">
+          Entre para usar seus dados salvos
+        </button>
+      ) : (
+        "Entre na sua conta para usar seus dados salvos."
+      )}
+    </span>
+  ) : undefined;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

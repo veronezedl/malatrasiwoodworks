@@ -7,7 +7,8 @@
 // Exige os DOIS juntos de propósito: só o CPF permitiria a qualquer pessoa
 // que soubesse o CPF de outra ver o endereço e o telefone dela (LGPD). Só
 // procura fichas de convidado (auth_user_id nulo) — contas já criadas
-// nunca são expostas por aqui.
+// nunca são expostas por aqui. Quando o e-mail pertence a uma conta, só
+// avisa (hasAccount) para o site sugerir o login, que traz os dados salvos.
 //
 // Variáveis de ambiente: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (injetadas).
 
@@ -61,7 +62,17 @@ Deno.serve(async (req) => {
     );
     // Prefere a ficha mais completa (com endereço); senão, a mais recente.
     const best = matches.find((c) => c.address_line1) ?? matches[0];
-    if (!best) return json({ found: false });
+    if (!best) {
+      const pattern = cleanEmail.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+      const { data: account } = await supabase
+        .from("customers")
+        .select("id")
+        .not("auth_user_id", "is", null)
+        .ilike("email", pattern)
+        .limit(1)
+        .maybeSingle();
+      return json({ found: false, hasAccount: Boolean(account) });
+    }
 
     const { id: _id, email: _email, ...fields } = best;
     return json({ found: true, customer: fields });

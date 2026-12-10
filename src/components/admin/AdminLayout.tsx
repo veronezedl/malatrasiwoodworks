@@ -19,6 +19,7 @@ import {
   LayoutTemplate,
   MapPinned,
   ArrowUpDown,
+  MessageCircle,
   RotateCcw,
   Wallet,
 } from "lucide-react";
@@ -51,6 +52,7 @@ const NAV = [
   { to: "/admin/frete-por-estado", label: "Frete por Estado", icon: MapPinned, end: false },
   { to: "/admin/pagamento", label: "Pagamento", icon: Wallet, end: false },
   { to: "/admin/motivos-estorno", label: "Motivos de Estorno", icon: RotateCcw, end: false },
+  { to: "/admin/whatsapp", label: "WhatsApp", icon: MessageCircle, end: false },
   { to: "/admin/promocoes", label: "Promoção", icon: Megaphone, end: false },
   { to: "/admin/banners", label: "Banners da Home", icon: LayoutTemplate, end: false },
   { to: "/admin/fotos-clientes", label: "Fotos de Clientes", icon: Images, end: false },

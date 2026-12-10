@@ -5,6 +5,12 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { EmailSuggestion } from "@/components/EmailSuggestion";
+import {
+  DEFAULT_SITE_SETTINGS,
+  formatWhatsappNumber,
+  useSiteSettings,
+  whatsappLink,
+} from "@/lib/api/siteSettings";
 
 interface FormState {
   name: string;
@@ -38,6 +44,9 @@ function validate(form: FormState): FormErrors {
 }
 
 export function ContactSection() {
+  const siteSettings = useSiteSettings() ?? DEFAULT_SITE_SETTINGS;
+  const whatsappNumber = siteSettings.whatsapp_number || DEFAULT_SITE_SETTINGS.whatsapp_number;
+  const whatsappMessage = siteSettings.whatsapp_message;
   const [form, setForm] = React.useState<FormState>({
     name: "",
     email: "",
@@ -95,12 +104,12 @@ export function ContactSection() {
                 WhatsApp
               </p>
               <a
-                href="https://wa.me/5515991288556"
+                href={whatsappLink(whatsappNumber, whatsappMessage)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-sm text-text-muted hover:text-accent"
               >
-                (15) 99128-8556
+                {formatWhatsappNumber(whatsappNumber)}
               </a>
             </div>
           </div>

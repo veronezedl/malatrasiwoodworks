@@ -3,6 +3,7 @@ import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { PageTransition } from "@/components/PageTransition";
 import { CartBar } from "@/components/CartBar";
+import { WhatsAppButton } from "@/components/WhatsAppButton";
 
 export function Layout() {
   return (
@@ -15,6 +16,7 @@ export function Layout() {
       </main>
       <Footer />
       <CartBar />
+      <WhatsAppButton />
     </div>
   );
 }

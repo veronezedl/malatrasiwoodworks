@@ -46,6 +46,7 @@ import { AdminPromotions } from "@/pages/admin/AdminPromotions";
 import { AdminQuotes } from "@/pages/admin/AdminQuotes";
 import { AdminPaymentSettings } from "@/pages/admin/AdminPaymentSettings";
 import { AdminRefundReasons } from "@/pages/admin/AdminRefundReasons";
+import { AdminWhatsapp } from "@/pages/admin/AdminWhatsapp";
 import { AdminHandleModels } from "@/pages/admin/AdminHandleModels";
 import { AdminAddons } from "@/pages/admin/AdminAddons";
 import { AdminCombos } from "@/pages/admin/AdminCombos";
@@ -107,6 +108,7 @@ function App() {
               <Route path="orcamentos" element={<AdminQuotes />} />
               <Route path="pagamento" element={<AdminPaymentSettings />} />
               <Route path="motivos-estorno" element={<AdminRefundReasons />} />
+              <Route path="whatsapp" element={<AdminWhatsapp />} />
               <Route path="modelos-de-alca" element={<AdminHandleModels />} />
               <Route path="adicionais" element={<AdminAddons />} />
               <Route path="kits" element={<AdminCombos />} />

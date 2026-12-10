@@ -5,6 +5,7 @@ import {
   isOrderClosed,
   orderStatusSelectOptions,
   ORDER_STATUS_LABELS,
+  ORDER_STATUS_OPTIONS,
   PAYMENT_METHOD_LABELS,
 } from "@/types/database";
 import type { OrderWithCustomer } from "@/types/database";
@@ -32,6 +33,14 @@ export function AdminOrders() {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [updatingId, setUpdatingId] = React.useState<string | null>(null);
+  // Por padrão a lista esconde os pedidos estornados (já encerrados); o
+  // filtro permite ver todos ou só um status.
+  const [filter, setFilter] = React.useState<"active" | "all" | OrderWithCustomer["status"]>(
+    "active",
+  );
+  const visibleOrders = orders.filter((o) =>
+    filter === "all" ? true : filter === "active" ? o.status !== "refunded" : o.status === filter,
+  );
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -88,13 +97,32 @@ export function AdminOrders() {
 
   return (
     <div>
-      <div>
-        <h1 className="font-heading text-2xl font-bold text-primary">
-          Pedidos
-        </h1>
-        <p className="mt-1 text-sm text-text-muted">
-          {orders.length} {orders.length === 1 ? "pedido" : "pedidos"}
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-heading text-2xl font-bold text-primary">
+            Pedidos
+          </h1>
+          <p className="mt-1 text-sm text-text-muted">
+            {visibleOrders.length} {visibleOrders.length === 1 ? "pedido" : "pedidos"}
+            {filter === "active" && orders.length > visibleOrders.length
+              ? ` · ${orders.length - visibleOrders.length} estornado(s) oculto(s)`
+              : ""}
+          </p>
+        </div>
+        <Select
+          aria-label="Filtrar pedidos"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value as typeof filter)}
+          className="h-9 w-full py-0 text-sm sm:w-56"
+        >
+          <option value="active">Todos, exceto estornados</option>
+          <option value="all">Todos os pedidos</option>
+          {ORDER_STATUS_OPTIONS.map((s) => (
+            <option key={s} value={s}>
+              Só {ORDER_STATUS_LABELS[s].toLowerCase()}
+            </option>
+          ))}
+        </Select>
       </div>
 
       {error && (
@@ -105,13 +133,15 @@ export function AdminOrders() {
 
       {loading ? (
         <p className="mt-6 py-10 text-center text-text-muted">Carregando pedidos...</p>
-      ) : orders.length === 0 ? (
-        <p className="mt-6 py-10 text-center text-text-muted">Ainda não há pedidos.</p>
+      ) : visibleOrders.length === 0 ? (
+        <p className="mt-6 py-10 text-center text-text-muted">
+          {orders.length === 0 ? "Ainda não há pedidos." : "Nenhum pedido com este filtro."}
+        </p>
       ) : (
         <>
           {/* Mobile: cards — muitas colunas não cabem em uma tela pequena */}
           <div className="mt-6 space-y-3 md:hidden">
-            {orders.map((order) => (
+            {visibleOrders.map((order) => (
               <div
                 key={order.id}
                 className="rounded-brand border border-black/10 bg-white p-4"
@@ -175,7 +205,7 @@ export function AdminOrders() {
                 </tr>
               </thead>
               <tbody>
-                {orders.map((order) => (
+                {visibleOrders.map((order) => (
                   <tr key={order.id} className="border-b border-black/5 last:border-0">
                     <td className="whitespace-nowrap px-4 py-3">
                       <Link

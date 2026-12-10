@@ -13,7 +13,7 @@ export default {
         success: "#1e8e5a",
       },
       borderRadius: {
-        brand: "0px",
+        brand: "12px",
       },
       fontFamily: {
         heading: ["Playfair Display", "serif"],

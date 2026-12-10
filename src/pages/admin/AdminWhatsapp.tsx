@@ -131,20 +131,23 @@ export function AdminWhatsapp() {
           </p>
         </div>
 
-        {numberValid && (
-          <a
-            href={whatsappLink(normalized, message)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-block text-xs font-medium text-accent hover:underline"
-          >
-            Testar no WhatsApp (abre uma conversa com a loja)
-          </a>
-        )}
-
-        <Button type="submit" disabled={saving}>
-          {saving ? "Salvando..." : "Salvar"}
-        </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {numberValid ? (
+            <a
+              href={whatsappLink(normalized, message)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs font-medium text-accent hover:underline"
+            >
+              Testar no WhatsApp (abre uma conversa com a loja)
+            </a>
+          ) : (
+            <span />
+          )}
+          <Button type="submit" disabled={saving}>
+            {saving ? "Salvando..." : "Salvar"}
+          </Button>
+        </div>
       </form>
     </div>
   );

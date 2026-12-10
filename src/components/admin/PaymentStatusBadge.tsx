@@ -5,6 +5,7 @@ const VARIANT: Record<PaymentStatus, "default" | "success" | "accent"> = {
   pending: "default",
   paid: "success",
   failed: "accent",
+  refunded: "accent",
 };
 
 export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {

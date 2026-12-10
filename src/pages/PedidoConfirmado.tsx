@@ -74,6 +74,13 @@ const STATUS_CONTENT = {
     title: "Pedido entregue",
     message: "Obrigado por comprar na Malatrasi WoodWorks!",
   },
+  refunded: {
+    icon: XCircle,
+    iconClass: "bg-accent/10 text-accent",
+    title: "Pagamento estornado",
+    message:
+      "O pagamento deste pedido foi estornado. No Pix o valor volta na hora; no cartão, aparece na fatura conforme o prazo do seu banco. Se tiver dúvidas, é só responder o e-mail do pedido.",
+  },
   cancelled: {
     icon: XCircle,
     iconClass: "bg-accent/10 text-accent",
@@ -138,14 +145,20 @@ export function PedidoConfirmado() {
   }
 
   function viewContentKey(o: PublicOrder): keyof typeof STATUS_CONTENT {
-    if (o.status === "cancelled" || o.status === "refunded") return "cancelled";
+    if (o.status === "refunded") return "refunded";
+    if (o.status === "cancelled") return "cancelled";
     if (o.status === "delivered") return "delivered";
     if (o.status === "shipped") return "shipped";
     if (o.status === "pending" && o.payment_status !== "paid") return "awaitingPayment";
     return "inProgress";
   }
 
-  const contentKey: keyof typeof STATUS_CONTENT = !status
+  const contentKey: keyof typeof STATUS_CONTENT =
+    order?.status === "refunded"
+      ? "refunded"
+      : order?.status === "cancelled"
+        ? "cancelled"
+        : !status
     ? order
       ? viewContentKey(order)
       : "inProgress"
@@ -199,7 +212,14 @@ export function PedidoConfirmado() {
                 <p className="text-xs text-text-muted">{dateFormat.format(new Date(order.created_at))}</p>
               </div>
               <div className="mt-5">
-                <OrderTracker status={order.status} />
+                <OrderTracker
+            status={order.status}
+            note={
+              order.refund_reason
+                ? `Motivo: ${order.refund_reason}${order.refund_note ? ` — ${order.refund_note}` : ""}`
+                : null
+            }
+          />
               </div>
               {(order.tracking_code || tracking) && (
                 <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-brand bg-bg-muted px-4 py-3">

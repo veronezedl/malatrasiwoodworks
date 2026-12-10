@@ -2,8 +2,9 @@ import * as React from "react";
 import { Link } from "react-router-dom";
 import { listOrders, updateOrderStatus } from "@/lib/api/orders";
 import {
+  isOrderClosed,
+  orderStatusSelectOptions,
   ORDER_STATUS_LABELS,
-  ORDER_STATUS_OPTIONS,
   PAYMENT_METHOD_LABELS,
 } from "@/types/database";
 import type { OrderWithCustomer } from "@/types/database";
@@ -138,11 +139,11 @@ export function AdminOrders() {
                 <div className="mt-3 flex items-center gap-2">
                   <Select
                     value={order.status}
-                    disabled={updatingId === order.id}
+                    disabled={updatingId === order.id || isOrderClosed(order.status)}
                     onChange={(e) => handleStatusChange(order.id, e.target.value)}
                     className="h-9 flex-1 py-0 text-xs"
                   >
-                    {ORDER_STATUS_OPTIONS.map((s) => (
+                    {orderStatusSelectOptions(order.status).map((s) => (
                       <option key={s} value={s}>
                         {ORDER_STATUS_LABELS[s]}
                       </option>
@@ -208,13 +209,13 @@ export function AdminOrders() {
                       <div className="flex items-center gap-2">
                         <Select
                           value={order.status}
-                          disabled={updatingId === order.id}
+                          disabled={updatingId === order.id || isOrderClosed(order.status)}
                           onChange={(e) =>
                             handleStatusChange(order.id, e.target.value)
                           }
                           className="h-9 min-w-[160px] py-0 text-xs"
                         >
-                          {ORDER_STATUS_OPTIONS.map((s) => (
+                          {orderStatusSelectOptions(order.status).map((s) => (
                             <option key={s} value={s}>
                               {ORDER_STATUS_LABELS[s]}
                             </option>

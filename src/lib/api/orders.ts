@@ -3,6 +3,7 @@ import type {
   DbOrder,
   DbOrderItem,
   DbOrderStatusEvent,
+  DbRefundReason,
   DbShippingMethod,
   OrderStatus,
   OrderWithCustomer,
@@ -161,6 +162,30 @@ export async function updateOrderStatus(
   await notifyOrderStatus(orderId, status);
 }
 
+// Estorno pelo painel: devolve o dinheiro pelo Mercado Pago (ou só registra,
+// se o pagamento foi combinado direto), marca o pedido como "Estornado" e
+// avisa o cliente. O motivo vem da lista de /admin/motivos-estorno.
+export async function refundOrder(
+  orderId: string,
+  reasonId: string,
+  note: string,
+): Promise<string> {
+  const { data, error } = await supabase.functions.invoke("refund-order", {
+    body: { orderId, reasonId, note },
+  });
+  if (error) throw new Error(await functionErrorMessage(error));
+  if (data?.error) throw new Error(data.error as string);
+  return (data?.message as string | undefined) ?? "Pedido estornado.";
+}
+
+export async function listRefundReasons(onlyActive = false): Promise<DbRefundReason[]> {
+  let query = supabase.from("refund_reasons").select("*");
+  if (onlyActive) query = query.eq("active", true);
+  const { data, error } = await query.order("sort_order").order("name");
+  if (error) throw error;
+  return (data ?? []) as DbRefundReason[];
+}
+
 export async function updatePaymentStatus(
   orderId: string,
   paymentStatus: PaymentStatus,
@@ -227,6 +252,9 @@ export interface PublicOrder {
   shipping_postal_code: string;
   tracking_code: string | null;
   tracking_url: string | null;
+  refund_reason?: string | null;
+  refund_note?: string | null;
+  refunded_at?: string | null;
   order_items: { product_name: string; unit_price: number; quantity: number }[];
   customer_email: string | null;
   has_account: boolean;

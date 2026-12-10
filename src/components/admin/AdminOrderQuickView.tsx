@@ -188,13 +188,16 @@ export function AdminOrderQuickView({ orderId }: { orderId: string }) {
               </h3>
               <ul className="mt-2 space-y-1 text-sm">
                 {history.map((event) => (
-                  <li key={event.id} className="flex items-center justify-between">
-                    <span className="text-text">
-                      {ORDER_STATUS_LABELS[event.status]}
-                    </span>
-                    <span className="text-xs text-text-muted">
-                      {dateTimeFmt.format(new Date(event.created_at))}
-                    </span>
+                  <li key={event.id}>
+                    <div className="flex items-center justify-between">
+                      <span className="text-text">
+                        {ORDER_STATUS_LABELS[event.status]}
+                      </span>
+                      <span className="text-xs text-text-muted">
+                        {dateTimeFmt.format(new Date(event.created_at))}
+                      </span>
+                    </div>
+                    {event.note && <p className="text-xs text-text-muted">{event.note}</p>}
                   </li>
                 ))}
               </ul>

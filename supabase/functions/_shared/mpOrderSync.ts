@@ -26,14 +26,45 @@ export async function applyMercadoPagoPayment(
 
   const { data: order } = await supabase
     .from("orders")
-    .select("id, status, payment_status, mp_status, mp_payment_id")
+    .select("id, status, payment_status, mp_status, mp_payment_id, total")
     .eq("id", orderId)
     .maybeSingle();
   if (!order) return { orderId: null, mpStatus };
 
+  // Pedido já estornado (pelo botão do painel ou por aviso anterior): nada
+  // muda — o estorno feito pelo painel também gera um aviso "refunded" do MP.
+  if (order.payment_status === "refunded") return { orderId, mpStatus };
+
   // Um pedido já pago não volta atrás por causa de uma tentativa antiga
   // recusada que chegue atrasada.
-  if (order.payment_status === "paid" && mpStatus !== "approved" && mpStatus !== "refunded") {
+  if (
+    order.payment_status === "paid" &&
+    !["approved", "refunded", "charged_back"].includes(mpStatus)
+  ) {
+    return { orderId, mpStatus };
+  }
+
+  // Estorno feito direto no painel do Mercado Pago (ou chargeback) depois de
+  // pago: mesmo resultado do botão "Estornar pagamento" do site — pedido
+  // "Estornado", valor registrado e cliente avisado.
+  if (order.payment_status === "paid" && ["refunded", "charged_back"].includes(mpStatus)) {
+    const { error } = await supabase
+      .from("orders")
+      .update({
+        mp_payment_id: String(payment.id),
+        mp_status: mpStatus,
+        payment_status: "refunded",
+        status: "refunded",
+        refund_reason: mpStatus === "charged_back" ? "Contestação (chargeback)" : "Estorno feito no painel do Mercado Pago",
+        refund_amount: order.total,
+        refunded_at: new Date().toISOString(),
+      })
+      .eq("id", orderId);
+    if (error) {
+      console.error("estorno via Mercado Pago:", error.message);
+    } else {
+      notifyOrderStatusInBackground({ orderId, status: "refunded" });
+    }
     return { orderId, mpStatus };
   }
 

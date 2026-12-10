@@ -1,10 +1,12 @@
 import * as React from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, RotateCcw } from "lucide-react";
 import {
   getOrder,
   getOrderItems,
   getOrderStatusHistory,
+  listRefundReasons,
+  refundOrder,
   resendOrderEmail,
   updateAdminNotes,
   updateOrderStatus,
@@ -14,13 +16,15 @@ import {
 import { trackingLink } from "@/lib/tracking";
 import { canPayOnline } from "@/lib/orderPayment";
 import {
+  isOrderClosed,
+  orderStatusSelectOptions,
   ORDER_STATUS_LABELS,
-  ORDER_STATUS_OPTIONS,
   PAYMENT_METHOD_LABELS,
   PAYMENT_STATUS_LABELS,
   PAYMENT_STATUS_OPTIONS,
   type DbOrderItem,
   type DbOrderStatusEvent,
+  type DbRefundReason,
   type OrderStatus,
   type OrderWithCustomer,
   type PaymentStatus,
@@ -28,6 +32,7 @@ import {
 import { useSeo } from "@/hooks/use-seo";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -57,6 +62,7 @@ export function AdminOrderDetail() {
   const [trackingUrl, setTrackingUrl] = React.useState("");
   const [loading, setLoading] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
+  const [refundOpen, setRefundOpen] = React.useState(false);
 
   const load = React.useCallback(async () => {
     if (!id) return;
@@ -199,6 +205,17 @@ export function AdminOrderDetail() {
 
   return (
     <div className="max-w-4xl">
+      {refundOpen && (
+        <RefundDialog
+          order={order}
+          onClose={() => setRefundOpen(false)}
+          onDone={(message) => {
+            setRefundOpen(false);
+            showToast("Estorno", message);
+            load();
+          }}
+        />
+      )}
       <Link
         to="/admin/pedidos"
         className="inline-flex items-center gap-1.5 text-sm text-text-muted hover:text-accent"
@@ -308,14 +325,17 @@ export function AdminOrderDetail() {
             </h2>
             <ul className="mt-3 space-y-2 text-sm">
               {history.map((event) => (
-                <li key={event.id} className="flex items-center justify-between">
-                  <span className="text-text">
-                    {ORDER_STATUS_LABELS[event.status]}
-                  </span>
-                  <span className="text-xs text-text-muted">
-                    {dateTimeFmt.format(new Date(event.created_at))}
-                    {event.notified_email && " · email ✓"}
-                  </span>
+                <li key={event.id}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-text">
+                      {ORDER_STATUS_LABELS[event.status]}
+                    </span>
+                    <span className="text-xs text-text-muted">
+                      {dateTimeFmt.format(new Date(event.created_at))}
+                      {event.notified_email && " · email ✓"}
+                    </span>
+                  </div>
+                  {event.note && <p className="text-xs text-text-muted">{event.note}</p>}
                 </li>
               ))}
             </ul>
@@ -357,18 +377,43 @@ export function AdminOrderDetail() {
               </div>
             )}
 
+            {order.payment_status === "paid" && order.status !== "refunded" && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="mt-3 w-full"
+                onClick={() => setRefundOpen(true)}
+              >
+                <RotateCcw className="size-4" /> Estornar pagamento
+              </Button>
+            )}
+
+            {order.refunded_at && (
+              <div className="mt-3 rounded-brand border border-accent/40 bg-accent/10 p-3 text-xs">
+                <p className="font-bold text-accent">
+                  Estornado em {dateTimeFmt.format(new Date(order.refunded_at))}
+                  {order.refund_amount != null && ` · ${currency.format(Number(order.refund_amount))}`}
+                </p>
+                {order.refund_reason && <p className="mt-1 text-text">Motivo: {order.refund_reason}</p>}
+                {order.refund_note && <p className="mt-1 text-text-muted">{order.refund_note}</p>}
+              </div>
+            )}
+
             <div className="mt-4 border-t border-black/10 pt-4">
               <Label htmlFor="payment-status-select">Marcar pagamento como</Label>
               <Select
                 id="payment-status-select"
                 className="mt-2"
                 value={order.payment_status}
-                disabled={saving}
+                disabled={saving || order.payment_status === "refunded"}
                 onChange={(e) =>
                   handlePaymentStatusChange(e.target.value as PaymentStatus)
                 }
               >
-                {PAYMENT_STATUS_OPTIONS.map((s) => (
+                {(PAYMENT_STATUS_OPTIONS.includes(order.payment_status)
+                  ? PAYMENT_STATUS_OPTIONS
+                  : [...PAYMENT_STATUS_OPTIONS, order.payment_status]
+                ).map((s) => (
                   <option key={s} value={s}>
                     {PAYMENT_STATUS_LABELS[s]}
                   </option>
@@ -377,7 +422,9 @@ export function AdminOrderDetail() {
               <p className="mt-2 text-xs text-text-muted">
                 {order.payment_method === "mercadopago"
                   ? "Pedidos pagos pelo Mercado Pago atualizam sozinhos quando o pagamento é aprovado — só mude aqui manualmente em caso de exceção."
-                  : "Não há cobrança automática — atualize isso manualmente quando confirmar o recebimento do pagamento combinado com o cliente."}
+                  : "Não há cobrança automática — atualize isso manualmente quando confirmar o recebimento do pagamento combinado com o cliente."}{" "}
+                {order.payment_status === "paid" &&
+                  "O botão acima estorna: devolve o dinheiro ao cliente, marca o pedido como Estornado e avisa por e-mail."}
               </p>
             </div>
           </div>
@@ -436,10 +483,10 @@ export function AdminOrderDetail() {
               id="status-select"
               className="mt-2"
               value={order.status}
-              disabled={saving}
+              disabled={saving || isOrderClosed(order.status)}
               onChange={(e) => handleStatusChange(e.target.value as OrderStatus)}
             >
-              {ORDER_STATUS_OPTIONS.map((s) => (
+              {orderStatusSelectOptions(order.status).map((s) => (
                 <option key={s} value={s}>
                   {ORDER_STATUS_LABELS[s]}
                 </option>
@@ -448,6 +495,8 @@ export function AdminOrderDetail() {
             <p className="mt-2 text-xs text-text-muted">
               Ao mudar o status, o cliente é notificado automaticamente por email. Em
               "Enviado", o e-mail leva o código de rastreio acima.
+              {isOrderClosed(order.status) &&
+                ` Pedido ${order.status === "refunded" ? "estornado" : "cancelado"} fica encerrado e não muda mais de status.`}
             </p>
             <Button
               size="sm"
@@ -501,5 +550,117 @@ export function AdminOrderDetail() {
         </div>
       </div>
     </div>
+  );
+}
+
+// Estorno: devolve o pagamento (Mercado Pago, ou só registra quando o
+// pagamento foi combinado direto), o pedido fica "Estornado" e o cliente é
+// avisado, com o motivo na linha do tempo.
+function RefundDialog({
+  order,
+  onClose,
+  onDone,
+}: {
+  order: OrderWithCustomer;
+  onClose: () => void;
+  onDone: (message: string) => void;
+}) {
+  const [reasons, setReasons] = React.useState<DbRefundReason[] | null>(null);
+  const [reasonId, setReasonId] = React.useState("");
+  const [note, setNote] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const manual = order.payment_method !== "mercadopago" || !order.mp_payment_id;
+
+  React.useEffect(() => {
+    listRefundReasons(true)
+      .then(setReasons)
+      .catch(() => setReasons([]));
+  }, []);
+
+  async function submit() {
+    if (!reasonId) {
+      setError("Escolha o motivo do estorno.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      onDone(await refundOrder(order.id, reasonId, note));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível estornar agora. Tente de novo.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Estornar pedido {order.order_number}</DialogTitle>
+        </DialogHeader>
+        <div className="flex flex-col gap-4 text-sm">
+          <p>
+            Valor: <strong className="text-primary">{currency.format(Number(order.total))}</strong>{" "}
+            (estorno total)
+          </p>
+          <ul className="list-disc space-y-1 pl-5 text-xs text-text-muted">
+            <li>
+              {manual
+                ? "O pagamento não foi pelo Mercado Pago: o site registra o estorno, mas a devolução do dinheiro é feita por você, pela sua conta."
+                : "O dinheiro volta ao cliente pelo Mercado Pago (Pix na hora; cartão conforme o prazo do banco)."}
+            </li>
+            <li>O pedido fica como “Estornado” e não pode mais ser alterado.</li>
+            <li>O cliente é avisado por e-mail e vê o motivo na linha do tempo do pedido.</li>
+          </ul>
+          <div className="space-y-1.5">
+            <Label htmlFor="rf-reason">Motivo do estorno</Label>
+            <Select
+              id="rf-reason"
+              value={reasonId}
+              onChange={(e) => setReasonId(e.target.value)}
+              disabled={!reasons || busy}
+            >
+              <option value="">{reasons ? "Escolha o motivo" : "Carregando…"}</option>
+              {(reasons ?? []).map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+          {reasons && reasons.length === 0 && (
+            <p className="rounded-brand bg-accent/10 px-3 py-2 text-xs text-text">
+              Nenhum motivo ativo. Cadastre em{" "}
+              <Link to="/admin/motivos-estorno" className="underline">
+                Motivos de Estorno
+              </Link>
+              .
+            </p>
+          )}
+          <div className="space-y-1.5">
+            <Label htmlFor="rf-note">Observação (opcional)</Label>
+            <Textarea
+              id="rf-note"
+              rows={2}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Aparece para o cliente na linha do tempo do pedido"
+              maxLength={1000}
+              disabled={busy}
+            />
+          </div>
+          {error && <p className="rounded-brand bg-accent/10 px-3 py-2 text-xs text-text">{error}</p>}
+          <div className="flex gap-2">
+            <Button variant="outline" className="flex-1" onClick={onClose} disabled={busy}>
+              Voltar
+            </Button>
+            <Button className="flex-1" onClick={submit} disabled={busy || !reasonId}>
+              <RotateCcw className="size-4" /> {busy ? "Estornando..." : "Confirmar estorno"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

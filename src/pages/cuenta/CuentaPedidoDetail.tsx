@@ -120,7 +120,10 @@ export function CuentaPedidoDetail() {
 
       <div className="mt-6 overflow-x-auto rounded-brand border border-black/10 bg-white p-5">
         <div className="min-w-[420px]">
-          <OrderTracker status={order.status} />
+          <OrderTracker
+            status={order.status}
+            note={history.find((e) => e.status === order.status && e.note)?.note}
+          />
         </div>
         {(order.tracking_code || trackingLink(order.tracking_code, order.tracking_url)) && (
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-brand bg-bg-muted px-4 py-3">
@@ -219,13 +222,16 @@ export function CuentaPedidoDetail() {
             </h2>
             <ul className="mt-3 space-y-2 text-sm">
               {history.map((event) => (
-                <li key={event.id} className="flex items-center justify-between">
-                  <span className="text-text">
-                    {ORDER_STATUS_LABELS[event.status]}
-                  </span>
-                  <span className="text-xs text-text-muted">
-                    {dateTimeFmt.format(new Date(event.created_at))}
-                  </span>
+                <li key={event.id}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-text">
+                      {ORDER_STATUS_LABELS[event.status]}
+                    </span>
+                    <span className="text-xs text-text-muted">
+                      {dateTimeFmt.format(new Date(event.created_at))}
+                    </span>
+                  </div>
+                  {event.note && <p className="text-xs text-text-muted">{event.note}</p>}
                 </li>
               ))}
             </ul>

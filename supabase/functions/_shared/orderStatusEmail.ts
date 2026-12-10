@@ -21,7 +21,7 @@ export const STATUS_LABELS: Record<string, string> = {
   shipped: "Enviado",
   delivered: "Entregue",
   cancelled: "Cancelado",
-  refunded: "Reembolsado",
+  refunded: "Estornado",
 };
 
 export const STATUS_MESSAGES: Record<string, string> = {
@@ -30,8 +30,9 @@ export const STATUS_MESSAGES: Record<string, string> = {
   processing: "Seu pedido está sendo preparado.",
   shipped: "Seu pedido está a caminho!",
   delivered: "Seu pedido foi entregue. Obrigado por comprar na Malatrasi WoodWorks!",
-  cancelled: "Seu pedido foi cancelado.",
-  refunded: "Seu pedido foi reembolsado.",
+  cancelled: "Seu pedido foi cancelado. Se houve pagamento, o estorno segue as regras do Mercado Pago. Em caso de dúvida, fale com a gente.",
+  refunded:
+    "O pagamento do seu pedido foi estornado. No Pix o valor volta na hora; no cartão, aparece na fatura conforme o prazo do seu banco (até 2 faturas). Em caso de dúvida, fale com a gente.",
 };
 
 // Mesmos 5 passos e mesma ordem que <OrderTracker> no site
@@ -61,7 +62,7 @@ function renderTracker(status: string): string {
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
             <tr>
               <td style="background:#fdecee;border-radius:12px;padding:12px 16px;font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:600;color:#b91c1c;">
-                Este pedido está ${STATUS_LABELS[status].toLowerCase()}.
+                ${status === "refunded" ? "O pagamento deste pedido foi estornado." : "Este pedido foi cancelado."}
               </td>
             </tr>
           </table>

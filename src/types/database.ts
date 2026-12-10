@@ -14,7 +14,7 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   shipped: "Enviado",
   delivered: "Entregue",
   cancelled: "Cancelado",
-  refunded: "Reembolsado",
+  refunded: "Estornado",
 };
 
 export const ORDER_STATUS_OPTIONS: OrderStatus[] = [
@@ -26,6 +26,25 @@ export const ORDER_STATUS_OPTIONS: OrderStatus[] = [
   "cancelled",
   "refunded",
 ];
+
+// Opções ao MUDAR o status de um pedido: "Estornado" fica de fora, porque o
+// estorno é feito só pelo botão "Estornar pagamento" (devolve o dinheiro).
+export const ORDER_STATUS_CHANGE_OPTIONS: OrderStatus[] = ORDER_STATUS_OPTIONS.filter(
+  (s) => s !== "refunded",
+);
+
+// Pedido estornado ou cancelado fica encerrado (o banco trava mudanças).
+export function isOrderClosed(status: OrderStatus): boolean {
+  return status === "refunded" || status === "cancelled";
+}
+
+// Opções do seletor de status de um pedido: sem "Estornado", mas sempre com
+// o status atual (para o seletor mostrar o valor certo em pedido encerrado).
+export function orderStatusSelectOptions(current: OrderStatus): OrderStatus[] {
+  return ORDER_STATUS_CHANGE_OPTIONS.includes(current)
+    ? ORDER_STATUS_CHANGE_OPTIONS
+    : [...ORDER_STATUS_CHANGE_OPTIONS, current];
+}
 
 export type PaymentMethod = "pix" | "dinheiro" | "a_combinar" | "mercadopago";
 
@@ -43,14 +62,16 @@ export const PAYMENT_METHOD_OPTIONS: PaymentMethod[] = [
   "mercadopago",
 ];
 
-export type PaymentStatus = "pending" | "paid" | "failed";
+export type PaymentStatus = "pending" | "paid" | "failed" | "refunded";
 
 export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
   pending: "Pendente",
   paid: "Pago",
   failed: "Falhou",
+  refunded: "Estornado",
 };
 
+// "Estornado" não está na lista: o estorno é feito só pelo botão do pedido.
 export const PAYMENT_STATUS_OPTIONS: PaymentStatus[] = ["pending", "paid", "failed"];
 
 export interface DbCustomer {
@@ -138,6 +159,11 @@ export interface DbOrder {
   discount_amount?: number;
   pix_discount_percent?: number | null;
   pix_discount_amount?: number;
+  // Estorno feito pelo admin
+  refund_reason?: string | null;
+  refund_note?: string | null;
+  refund_amount?: number | null;
+  refunded_at?: string | null;
   shipping_full_name: string;
   shipping_phone: string;
   shipping_address_line1: string;
@@ -178,7 +204,16 @@ export interface DbOrderStatusEvent {
   status: OrderStatus;
   changed_by: string | null;
   notified_email: boolean;
+  note?: string | null; // ex.: motivo do estorno, visível ao cliente
   created_at: string;
+}
+
+// Motivo de estorno (lista configurável em /admin/motivos-estorno)
+export interface DbRefundReason {
+  id: string;
+  name: string;
+  active: boolean;
+  sort_order: number;
 }
 
 export interface OrderWithCustomer extends DbOrder {

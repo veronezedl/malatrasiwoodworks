@@ -9,11 +9,16 @@ const STEPS: OrderStatus[] = [
   "delivered",
 ];
 
-export function OrderTracker({ status }: { status: OrderStatus }) {
+export function OrderTracker({ status, note }: { status: OrderStatus; note?: string | null }) {
   if (status === "cancelled" || status === "refunded") {
     return (
-      <div className="rounded-brand bg-accent/10 px-4 py-3 text-sm font-medium text-accent">
-        Este pedido está {ORDER_STATUS_LABELS[status].toLowerCase()}.
+      <div className="rounded-brand bg-accent/10 px-4 py-3 text-sm text-accent">
+        <p className="font-medium">
+          {status === "refunded"
+            ? "O pagamento deste pedido foi estornado."
+            : "Este pedido foi cancelado."}
+        </p>
+        {note && <p className="mt-1 text-xs text-text-muted">{note}</p>}
       </div>
     );
   }

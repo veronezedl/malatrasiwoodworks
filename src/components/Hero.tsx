@@ -29,10 +29,10 @@ export function Hero() {
         </p>
 
         <div className="mt-9 flex flex-wrap gap-4">
-          <Button asChild size="lg" variant="accent" className="rounded-none">
+          <Button asChild size="lg" variant="accent">
             <Link to="/produtos">Ver produtos</Link>
           </Button>
-          <Button asChild size="lg" variant="outline-light" className="rounded-none">
+          <Button asChild size="lg" variant="outline-light">
             <Link to="/orcamento">Pedir orçamento</Link>
           </Button>
         </div>

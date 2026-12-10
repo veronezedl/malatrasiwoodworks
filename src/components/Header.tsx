@@ -112,7 +112,7 @@ export function Header() {
           <NavLink
             to="/orcamento"
             className={({ isActive }) =>
-              `border px-4 py-2 text-xs font-medium uppercase tracking-widest2 transition-colors ${
+              `rounded-[10px] border px-4 py-2 text-xs font-medium uppercase tracking-widest2 transition-colors ${
                 isActive
                   ? "border-accent bg-accent text-primary"
                   : "border-accent/60 text-accent hover:bg-accent hover:text-primary"

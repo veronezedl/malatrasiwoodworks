@@ -17,6 +17,7 @@ import {
   cartItemAddonUnit,
   cartWeight,
   cartItemUnitPrice,
+  cartProductQuantity,
   type CartItem,
 } from "@/hooks/use-cart";
 import { AddonPicker } from "@/components/AddonPicker";
@@ -111,6 +112,7 @@ export function Carrito() {
     addItem,
     syncPrices,
     setItemAddons,
+    splitItem,
     setQuantity,
     removeItem,
     clearCart,
@@ -510,14 +512,14 @@ export function Carrito() {
   const miniItems = (
     <ul className="space-y-3">
       {items.map((item) => (
-        <li key={item.slug} className="flex items-center gap-3 text-sm">
+        <li key={item.lineId} className="flex items-center gap-3 text-sm">
           <img src={item.image} alt="" className="size-11 shrink-0 rounded-brand object-cover" />
           <span className="min-w-0 flex-1">
             <span className="line-clamp-2 text-text">{item.name}</span>
             <span className="text-xs text-text-muted">Qtd. {item.quantity}</span>
           </span>
           <span className="shrink-0 text-text-muted">
-            {currency.format((cartItemUnitPrice(item) + cartItemAddonUnit(item)) * item.quantity)}
+            {currency.format((cartItemUnitPrice(item, items) + cartItemAddonUnit(item)) * item.quantity)}
           </span>
         </li>
       ))}
@@ -530,19 +532,20 @@ export function Carrito() {
       <div className="divide-y divide-black/10 border-y border-black/10">
         {items.map((item: CartItem) => {
           const isCombo = item.kind === "combo";
-          const unit = cartItemUnitPrice(item);
+          const unit = cartItemUnitPrice(item, items);
+          const productQty = cartProductQuantity(items, item);
           const addonUnit = cartItemAddonUnit(item);
           const onPromo = !isCombo && item.promoPrice != null;
           const referencePrice = onPromo ? item.promoPrice! : item.price;
-          const activeTierRow = isCombo ? null : activeTier(item.priceTiers, item.quantity);
+          const activeTierRow = isCombo ? null : activeTier(item.priceTiers, productQty);
           // A faixa só conta quando realmente baixa o preço (o da promoção pode já ser menor).
           const tier =
             activeTierRow && activeTierRow.unit_price < referencePrice ? activeTierRow : null;
-          const nextRow = isCombo ? null : nextTier(item.priceTiers, item.quantity);
+          const nextRow = isCombo ? null : nextTier(item.priceTiers, productQty);
           const upcoming = nextRow && nextRow.unit_price < unit ? nextRow : null;
           const discounted = unit < item.price;
           return (
-            <div key={item.slug} className="flex flex-wrap items-center gap-4 py-5">
+            <div key={item.lineId} className="flex flex-wrap items-center gap-4 py-5">
               <img
                 src={item.image}
                 alt={item.name}
@@ -587,7 +590,7 @@ export function Carrito() {
                 )}
                 {upcoming && (
                   <p className="mt-1 text-xs font-medium text-accent">
-                    Leve +{upcoming.min_qty - item.quantity} e pague{" "}
+                    Leve +{upcoming.min_qty - productQty} e pague{" "}
                     {currency.format(upcoming.unit_price)} cada
                   </p>
                 )}
@@ -595,8 +598,17 @@ export function Carrito() {
                   addons={addons}
                   selectedIds={(item.addons ?? []).map((a) => a.id)}
                   quantity={item.quantity}
-                  onChange={(selected) => setItemAddons(item.slug, selected)}
+                  onChange={(selected) => setItemAddons(item.lineId, selected)}
                 />
+                {item.quantity >= 2 && (
+                  <button
+                    type="button"
+                    className="mt-2 block text-xs font-medium text-text-muted underline underline-offset-2 hover:text-accent"
+                    onClick={() => splitItem(item.lineId)}
+                  >
+                    Separar em duas linhas (ex.: parte com adicional, parte sem)
+                  </button>
+                )}
               </div>
 
               <div className="flex basis-full items-center justify-between gap-4 sm:basis-auto sm:justify-end">
@@ -605,7 +617,7 @@ export function Carrito() {
                     type="button"
                     aria-label="Diminuir"
                     className="flex size-9 items-center justify-center text-primary"
-                    onClick={() => setQuantity(item.slug, item.quantity - 1)}
+                    onClick={() => setQuantity(item.lineId, item.quantity - 1)}
                   >
                     <Minus className="size-3.5" />
                   </button>
@@ -616,7 +628,7 @@ export function Carrito() {
                     type="button"
                     aria-label="Aumentar"
                     className="flex size-9 items-center justify-center text-primary"
-                    onClick={() => setQuantity(item.slug, item.quantity + 1)}
+                    onClick={() => setQuantity(item.lineId, item.quantity + 1)}
                   >
                     <Plus className="size-3.5" />
                   </button>
@@ -630,7 +642,7 @@ export function Carrito() {
                   type="button"
                   aria-label={`Remover ${item.name}`}
                   className="text-text-muted hover:text-accent"
-                  onClick={() => removeItem(item.slug)}
+                  onClick={() => removeItem(item.lineId)}
                 >
                   <X className="size-4" />
                 </button>

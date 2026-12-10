@@ -4,6 +4,10 @@ import type { ComboWithItems, DbAddon, PriceTier } from "@/types/database";
 import { unitPriceForQty } from "@/lib/pricing";
 
 export interface CartItem {
+  // Identifica a LINHA do carrinho. O mesmo produto pode ter várias linhas
+  // (ex.: 3 tábuas com cabo queimado e 3 sem), então o slug não basta.
+  // Ausente nos carrinhos salvos antes disso: vira o próprio slug ao ler.
+  lineId: string;
   id: string;
   // Chave da linha no carrinho: o slug do produto, ou "combo:<id>" para kits.
   slug: string;
@@ -52,10 +56,56 @@ export function cartItemAddonUnit(item: CartItem): number {
   return (item.addons ?? []).reduce((sum, a) => sum + a.price, 0);
 }
 
-// Preço unitário efetivo da linha (já com a faixa progressiva atingida).
-export function cartItemUnitPrice(item: CartItem): number {
+// Quantidade total do mesmo produto somando todas as linhas dele: a faixa
+// progressiva conta o conjunto, não cada linha separada.
+export function cartProductQuantity(items: CartItem[], item: CartItem): number {
+  if (item.kind === "combo") return item.quantity;
+  return items.reduce(
+    (sum, i) => (i.kind !== "combo" && i.id === item.id ? sum + i.quantity : sum),
+    0,
+  );
+}
+
+// Preço unitário efetivo da linha (já com a faixa progressiva atingida pela
+// quantidade total do produto no carrinho).
+export function cartItemUnitPrice(item: CartItem, items: CartItem[] = [item]): number {
   if (item.kind === "combo") return item.price;
-  return unitPriceForQty(item.promoPrice ?? item.price, item.priceTiers, item.quantity);
+  return unitPriceForQty(
+    item.promoPrice ?? item.price,
+    item.priceTiers,
+    cartProductQuantity(items, item),
+  );
+}
+
+function newLineId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+// Chave do conjunto de adicionais da linha (independe da ordem).
+function addonSetKey(addons: { id: string }[] | undefined): string {
+  return (addons ?? [])
+    .map((a) => a.id)
+    .sort()
+    .join(",");
+}
+
+// Junta linhas do mesmo produto/kit com exatamente os mesmos adicionais.
+function mergeIdenticalLines(items: CartItem[]): CartItem[] {
+  const result: CartItem[] = [];
+  for (const item of items) {
+    const key = addonSetKey(item.addons);
+    const twin = result.find(
+      (r) => r.slug === item.slug && addonSetKey(r.addons) === key,
+    );
+    if (twin) {
+      result[result.indexOf(twin)] = { ...twin, quantity: twin.quantity + item.quantity };
+    } else {
+      result.push(item);
+    }
+  }
+  return result;
 }
 
 interface CartContextValue {
@@ -70,9 +120,12 @@ interface CartContextValue {
     combos: ComboWithItems[],
     addons: DbAddon[],
   ) => void;
-  setItemAddons: (slug: string, addons: DbAddon[]) => void;
-  removeItem: (slug: string) => void;
-  setQuantity: (slug: string, quantity: number) => void;
+  setItemAddons: (lineId: string, addons: DbAddon[]) => void;
+  // Divide uma linha em duas (metade das unidades vai para uma linha nova, sem
+  // adicionais), para o cliente diferenciar unidades do mesmo produto.
+  splitItem: (lineId: string) => void;
+  removeItem: (lineId: string) => void;
+  setQuantity: (lineId: string, quantity: number) => void;
   clearCart: () => void;
 }
 
@@ -83,7 +136,8 @@ function readStoredCart(): CartItem[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as CartItem[]) : [];
+    const stored = raw ? (JSON.parse(raw) as (Omit<CartItem, "lineId"> & { lineId?: string })[]) : [];
+    return stored.map((i) => ({ ...i, lineId: i.lineId ?? i.slug }));
   } catch {
     return [];
   }
@@ -98,10 +152,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const addItem = React.useCallback((product: Product, quantity = 1): boolean => {
     setItems((prev) => {
-      const existing = prev.find((i) => i.slug === product.slug);
+      // Soma só na linha do mesmo produto SEM adicionais; se a única linha dele
+      // tem adicionais, nasce uma linha nova (variação diferente).
+      const existing = prev.find((i) => i.slug === product.slug && !i.addons?.length);
       if (existing) {
         return prev.map((i) =>
-          i.slug === product.slug
+          i === existing
             ? { ...i, quantity: i.quantity + quantity, promoPrice: product.promoPrice }
             : i,
         );
@@ -109,6 +165,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       return [
         ...prev,
         {
+          lineId: newLineId(),
           id: product.id,
           slug: product.slug,
           name: product.name,
@@ -127,12 +184,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const addCombo = React.useCallback((combo: ComboWithItems): boolean => {
     const key = `combo:${combo.id}`;
     setItems((prev) => {
-      if (prev.some((i) => i.slug === key)) {
-        return prev.map((i) => (i.slug === key ? { ...i, quantity: i.quantity + 1 } : i));
+      const existing = prev.find((i) => i.slug === key && !i.addons?.length);
+      if (existing) {
+        return prev.map((i) => (i === existing ? { ...i, quantity: i.quantity + 1 } : i));
       }
       return [
         ...prev,
         {
+          lineId: newLineId(),
           id: combo.id,
           slug: key,
           kind: "combo",
@@ -203,31 +262,46 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  const setItemAddons = React.useCallback((slug: string, addons: DbAddon[]) => {
+  const setItemAddons = React.useCallback((lineId: string, addons: DbAddon[]) => {
     setItems((prev) =>
-      prev.map((i) =>
-        i.slug === slug
-          ? { ...i, addons: addons.map((a) => ({ id: a.id, name: a.name, price: a.price })) }
-          : i,
+      mergeIdenticalLines(
+        prev.map((i) =>
+          i.lineId === lineId
+            ? { ...i, addons: addons.map((a) => ({ id: a.id, name: a.name, price: a.price })) }
+            : i,
+        ),
       ),
     );
   }, []);
 
-  const removeItem = React.useCallback((slug: string) => {
-    setItems((prev) => prev.filter((i) => i.slug !== slug));
+  const splitItem = React.useCallback((lineId: string) => {
+    setItems((prev) => {
+      const index = prev.findIndex((i) => i.lineId === lineId);
+      if (index < 0 || prev[index].quantity < 2) return prev;
+      const source = prev[index];
+      const moved = Math.floor(source.quantity / 2);
+      const next = [...prev];
+      next[index] = { ...source, quantity: source.quantity - moved };
+      next.splice(index + 1, 0, { ...source, lineId: newLineId(), quantity: moved, addons: [] });
+      return next;
+    });
   }, []);
 
-  const setQuantity = React.useCallback((slug: string, quantity: number) => {
+  const removeItem = React.useCallback((lineId: string) => {
+    setItems((prev) => prev.filter((i) => i.lineId !== lineId));
+  }, []);
+
+  const setQuantity = React.useCallback((lineId: string, quantity: number) => {
     setItems((prev) => {
-      if (quantity <= 0) return prev.filter((i) => i.slug !== slug);
-      return prev.map((i) => (i.slug === slug ? { ...i, quantity } : i));
+      if (quantity <= 0) return prev.filter((i) => i.lineId !== lineId);
+      return prev.map((i) => (i.lineId === lineId ? { ...i, quantity } : i));
     });
   }, []);
 
   const clearCart = React.useCallback(() => setItems([]), []);
 
   const itemCount = items.reduce((sum, i) => sum + i.quantity, 0);
-  const subtotal = items.reduce((sum, i) => sum + i.quantity * cartItemUnitPrice(i), 0);
+  const subtotal = items.reduce((sum, i) => sum + i.quantity * cartItemUnitPrice(i, items), 0);
   const addonsTotal = items.reduce((sum, i) => sum + i.quantity * cartItemAddonUnit(i), 0);
 
   const value = React.useMemo(
@@ -240,6 +314,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       addCombo,
       syncPrices,
       setItemAddons,
+      splitItem,
       removeItem,
       setQuantity,
       clearCart,
@@ -253,6 +328,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       addCombo,
       syncPrices,
       setItemAddons,
+      splitItem,
       removeItem,
       setQuantity,
       clearCart,

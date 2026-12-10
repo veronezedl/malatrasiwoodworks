@@ -130,6 +130,13 @@ export async function priceOrder(
       for (const row of promoItems ?? []) promoPrices.set(row.product_id, Number(row.promo_price));
     }
 
+    // A faixa progressiva conta o total do produto somando todas as linhas
+    // dele (ex.: 3 com adicional + 3 sem = 6 unidades).
+    const qtyByProduct = new Map<string, number>();
+    for (const item of productItems) {
+      qtyByProduct.set(item.product_id!, (qtyByProduct.get(item.product_id!) ?? 0) + item.quantity);
+    }
+
     for (const item of productItems) {
       const product = map.get(item.product_id!);
       if (!product || !product.active) {
@@ -142,7 +149,11 @@ export async function priceOrder(
         product_id: product.id,
         combo_id: null,
         product_name: product.name,
-        unit_price: unitPriceForQty(basePrice, product.price_tiers, item.quantity),
+        unit_price: unitPriceForQty(
+          basePrice,
+          product.price_tiers,
+          qtyByProduct.get(product.id) ?? item.quantity,
+        ),
         quantity: item.quantity,
       });
       lineKinds.push(promoPrices.has(product.id) ? "promo" : "product");

@@ -203,6 +203,10 @@ export function AdminOrderDetail() {
     return <p className="text-text-muted">Pedido não encontrado.</p>;
   }
 
+  // Pedido estornado ou cancelado fica encerrado: só as notas internas
+  // continuam editáveis (o banco também trava as mudanças de status).
+  const closed = isOrderClosed(order.status);
+
   return (
     <div className="max-w-4xl">
       {refundOpen && (
@@ -229,6 +233,13 @@ export function AdminOrderDetail() {
         </h1>
         <OrderStatusBadge status={order.status} />
       </div>
+
+      {closed && (
+        <p className="mt-4 rounded-brand bg-accent/10 px-4 py-3 text-sm text-text">
+          Pedido {order.status === "refunded" ? "estornado" : "cancelado"}: está encerrado e só as
+          notas internas podem ser editadas.
+        </p>
+      )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2 space-y-6">
@@ -405,7 +416,7 @@ export function AdminOrderDetail() {
                 id="payment-status-select"
                 className="mt-2"
                 value={order.payment_status}
-                disabled={saving || order.payment_status === "refunded"}
+                disabled={saving || closed}
                 onChange={(e) =>
                   handlePaymentStatusChange(e.target.value as PaymentStatus)
                 }
@@ -438,6 +449,7 @@ export function AdminOrderDetail() {
                   id="tracking-code"
                   placeholder="Ex: AB123456789BR"
                   value={trackingCode}
+                  disabled={closed}
                   onChange={(e) => setTrackingCode(e.target.value.toUpperCase())}
                 />
               </div>
@@ -448,6 +460,7 @@ export function AdminOrderDetail() {
                   type="url"
                   placeholder="https://..."
                   value={trackingUrl}
+                  disabled={closed}
                   onChange={(e) => setTrackingUrl(e.target.value)}
                 />
                 <p className="text-xs text-text-muted">
@@ -470,7 +483,7 @@ export function AdminOrderDetail() {
                 variant="outline"
                 className="w-full"
                 onClick={handleSaveTracking}
-                disabled={saving || !trackingDirty}
+                disabled={saving || closed || !trackingDirty}
               >
                 Salvar rastreio
               </Button>
@@ -483,7 +496,7 @@ export function AdminOrderDetail() {
               id="status-select"
               className="mt-2"
               value={order.status}
-              disabled={saving || isOrderClosed(order.status)}
+              disabled={saving || closed}
               onChange={(e) => handleStatusChange(e.target.value as OrderStatus)}
             >
               {orderStatusSelectOptions(order.status).map((s) => (
@@ -495,7 +508,7 @@ export function AdminOrderDetail() {
             <p className="mt-2 text-xs text-text-muted">
               Ao mudar o status, o cliente é notificado automaticamente por email. Em
               "Enviado", o e-mail leva o código de rastreio acima.
-              {isOrderClosed(order.status) &&
+              {closed &&
                 ` Pedido ${order.status === "refunded" ? "estornado" : "cancelado"} fica encerrado e não muda mais de status.`}
             </p>
             <Button
